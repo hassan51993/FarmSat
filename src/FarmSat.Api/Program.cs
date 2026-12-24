@@ -1,0 +1,79 @@
+using System.Text.Json;
+using FarmSat.Core;
+using FarmSat.Core.Analysis;
+using FarmSat.Core.Geo;
+using FarmSat.Core.Reports;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddSingleton(_ => FarmSatServices.CreateHttpClient());
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
+
+var app = builder.Build();
+string defaultSource = Environment.GetEnvironmentVariable("FARMSAT_SOURCE") ?? "auto";
+
+app.UseCors();
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
+app.MapGet("/api/health", () => Results.Ok(new { status = "ok", version = "0.1.0-alpha", source = defaultSource, disclaimer = ReportWriter.Disclaimer }));
+
+app.MapPost("/api/analyze", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
+{
+    Field field;
+    try { field = req.ToField(); }
+    catch (Exception e) when (e is FormatException or ArgumentException or JsonException or KeyNotFoundException or InvalidOperationException)
+    {
+        return Results.BadRequest(new { error = "field", message = e.Message });
+    }
+    double area = field.AreaHectares();
+    if (area > 10_000) return Results.BadRequest(new { error = "field", message = $"The field is {area:0} ha. The limit is 10,000 ha." });
+
+    // The server's source is the default; a request may only switch to the offline demo.
+    string source = req.Source == "demo" ? "demo" : defaultSource;
+    var analyzer = FarmSatServices.CreateAnalyzer(source, http);
+    var options = new AnalysisOptions
+    {
+        Days = Math.Clamp(req.Days ?? 45, 5, 365),
+        MaxFieldCloud = Math.Clamp(req.MaxCloud ?? 0.2, 0, 1),
+    };
+    try
+    {
+        var r = await analyzer.AnalyzeAsync(field, options, ct);
+        return Results.Ok(new
+        {
+            report = ReportWriter.ToJsonModel(r),
+            field = field.ToGeoJsonGeometry(),
+            images = new
+            {
+                trueColor = "data:image/png;base64," + Convert.ToBase64String(r.TrueColorPng),
+                ndvi = "data:image/png;base64," + Convert.ToBase64String(r.NdviPng),
+                savi = "data:image/png;base64," + Convert.ToBase64String(r.SaviPng),
+            },
+        });
+    }
+    catch (NoImageFoundException e)
+    {
+        return Results.NotFound(new { error = "no-image", message = e.Message });
+    }
+    catch (HttpRequestException e)
+    {
+        return Results.Problem(title: "Image source unreachable", detail: e.Message, statusCode: 502);
+    }
+});
+
+app.MapFallbackToFile("index.html");
+app.Run();
+
+public sealed record AnalyzeRequest(JsonElement? Geometry, double? Lat, double? Lon, double? RadiusMeters, int? Days, double? MaxCloud, string? Source, string? Name)
+{
+    public Field ToField()
+    {
+        string name = string.IsNullOrWhiteSpace(Name) ? "field" : Name!.Trim();
+        if (Geometry is { ValueKind: JsonValueKind.Object } g) return FieldParser.FromGeoJson(g, name);
+        if (Lat is { } lat && Lon is { } lon) return Field.Circle(new GeoPoint(lon, lat), RadiusMeters ?? 300, name);
+        throw new ArgumentException("Send a GeoJSON polygon in 'geometry', or 'lat' and 'lon' (and 'radiusMeters').");
+    }
+}
+
+public partial class Program;

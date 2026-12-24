@@ -1,0 +1,6 @@
+**/bin
+**/obj
+**/node_modules
+web/test-results
+.git
+farms.local.*

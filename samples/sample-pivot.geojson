@@ -1,0 +1,16 @@
+{
+  "type": "Feature",
+  "properties": {
+    "name": "Sample pivot (desert road, public imagery)",
+    "note": "A generic centre-pivot field used for tests and demos. Not anyone's private farm data."
+  },
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [[
+      [30.38790, 30.40710], [30.38829, 30.40580], [30.38938, 30.40482], [30.39080, 30.40458],
+      [30.39222, 30.40482], [30.39331, 30.40580], [30.39370, 30.40710], [30.39331, 30.40840],
+      [30.39222, 30.40938], [30.39080, 30.40962], [30.38938, 30.40938], [30.38829, 30.40840],
+      [30.38790, 30.40710]
+    ]]
+  }
+}

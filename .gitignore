@@ -1,0 +1,22 @@
+# build
+bin/
+obj/
+node_modules/
+web/test-results/
+web/playwright-report/
+src/FarmSat.Api/wwwroot/
+farmsat-output/
+*.user
+.vs/
+.idea/
+
+# your own fields: keep real farm coordinates out of the repo
+farms.local.*
+*.local.geojson
+*.local.kml
+private/
+
+# secrets
+.env
+.env.*
+appsettings.*.local.json

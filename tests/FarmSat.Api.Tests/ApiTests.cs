@@ -1,0 +1,60 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+
+namespace FarmSat.Api.Tests;
+
+public class ApiTests : IClassFixture<ApiTests.DemoApi>
+{
+    public sealed class DemoApi : WebApplicationFactory<Program>
+    {
+        public DemoApi() => Environment.SetEnvironmentVariable("FARMSAT_SOURCE", "demo");
+    }
+
+    private readonly HttpClient _client;
+
+    public ApiTests(DemoApi api) => _client = api.CreateClient();
+
+    [Fact]
+    public async Task Health_reports_the_wip_disclaimer()
+    {
+        var json = await _client.GetFromJsonAsync<JsonElement>("/api/health");
+        Assert.Equal("ok", json.GetProperty("status").GetString());
+        Assert.Contains("not for production", json.GetProperty("disclaimer").GetString());
+    }
+
+    [Fact]
+    public async Task Analyze_point_returns_report_bounds_and_png_overlays()
+    {
+        var resp = await _client.PostAsJsonAsync("/api/analyze", new { lat = 30.4071, lon = 30.3908, radiusMeters = 280 });
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
+
+        var report = json.GetProperty("report");
+        Assert.Equal("good", report.GetProperty("summary").GetProperty("status").GetString());
+        var b = report.GetProperty("imageBounds");
+        Assert.True(b.GetProperty("west").GetDouble() < 30.3908 && b.GetProperty("east").GetDouble() > 30.3908);
+        Assert.True(b.GetProperty("south").GetDouble() < 30.4071 && b.GetProperty("north").GetDouble() > 30.4071);
+        foreach (var key in new[] { "trueColor", "ndvi", "savi" })
+            Assert.StartsWith("data:image/png;base64,", json.GetProperty("images").GetProperty(key).GetString());
+        Assert.Equal("Polygon", json.GetProperty("field").GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task Analyze_drawn_polygon()
+    {
+        var geometry = new { type = "Polygon", coordinates = new[] { new[] { new[] { 30.387, 30.404 }, new[] { 30.394, 30.404 }, new[] { 30.394, 30.41 }, new[] { 30.387, 30.41 }, new[] { 30.387, 30.404 } } } };
+        var resp = await _client.PostAsJsonAsync("/api/analyze", new { geometry, name = "plot" });
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("plot", json.GetProperty("report").GetProperty("field").GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Bad_or_huge_fields_get_400()
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/analyze", new { lat = 30.4 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/analyze", new { lat = 30.4, lon = 30.39, radiusMeters = 19000 })).StatusCode);
+    }
+}

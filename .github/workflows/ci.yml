@@ -1,0 +1,73 @@
+# Lean CI on purpose: free standard runners only (public repo), no matrix, no larger runners.
+name: ci
+
+on:
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md', '**/*.png', 'LICENSE']
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md', '**/*.png', 'LICENSE']
+  workflow_dispatch:
+    inputs:
+      live:
+        description: 'Also run the live test against real Sentinel-2 data'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
+      - run: dotnet test FarmSat.slnx --filter "Category!=Live"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm test && npm run build
+        working-directory: web
+
+  # Heavier: real browser and (optionally) real satellite data. Only on main or by hand.
+  e2e:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci && npm run build && npx playwright install --with-deps chromium
+        working-directory: web
+      - run: npm run e2e
+        working-directory: web
+        env:
+          CI: 'true'
+      - if: github.event_name == 'workflow_dispatch' && inputs.live
+        run: dotnet test tests/FarmSat.Core.Tests --filter "Category=Live"
+        env:
+          FARMSAT_LIVE: '1'

@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FarmSat.Api/FarmSat.Api.csproj" />
+    <Project Path="src/FarmSat.Cli/FarmSat.Cli.csproj" />
+    <Project Path="src/FarmSat.Core/FarmSat.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FarmSat.Api.Tests/FarmSat.Api.Tests.csproj" />
+    <Project Path="tests/FarmSat.Core.Tests/FarmSat.Core.Tests.csproj" />
+  </Folder>
+</Solution>

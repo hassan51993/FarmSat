@@ -1,0 +1,27 @@
+using FarmSat.Core.Analysis;
+using FarmSat.Core.Geo;
+
+namespace FarmSat.Core.Tests;
+
+/// <summary>
+/// Reads real Sentinel-2 data from the public AWS bucket. Off by default so CI stays fast and offline;
+/// run with FARMSAT_LIVE=1 dotnet test --filter Category=Live
+/// </summary>
+public class LiveTests
+{
+    private static bool Enabled => Environment.GetEnvironmentVariable("FARMSAT_LIVE") == "1";
+
+    [Fact]
+    [Trait("Category", "Live")]
+    public async Task Sample_pivot_reads_as_vegetated_from_real_data()
+    {
+        if (!Enabled) return;
+        using var http = FarmSatServices.CreateHttpClient();
+        var analyzer = FarmSatServices.CreateAnalyzer("aws-bucket", http);
+        var r = await analyzer.AnalyzeAsync(Field.Circle(Samples.PivotCenter, Samples.PivotRadius),
+            new AnalysisOptions { To = new DateOnly(2026, 12, 24), Days = 30 });
+        Assert.StartsWith("S2", r.Scene.Id);
+        Assert.True(r.Ndvi.Median > 0.4, $"NDVI median {r.Ndvi.Median}");
+        Assert.True(r.ValidFraction > 0.8);
+    }
+}

@@ -1,0 +1,164 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using FarmSat.Core.Analysis;
+using FarmSat.Core.Raster;
+
+namespace FarmSat.Core.Reports;
+
+/// <summary>Writes the result to a folder: PNG images, an NDVI GeoTIFF, report.json, report.md and report.html.</summary>
+public static class ReportWriter
+{
+    public const string Attribution = "Contains modified Copernicus Sentinel data";
+    public const string Disclaimer = "Work in progress, not for production use. NDVI and SAVI are indicators, not a diagnosis.";
+
+    public static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    public static bool IsDemo(AnalysisResult r) => r.Scene.Source == "demo";
+
+    public static string AttributionFor(AnalysisResult r) => IsDemo(r)
+        ? "Demo data: a made-up scene, not a real satellite image."
+        : $"{Attribution} {r.Scene.Datetime.Year}";
+
+    public static object ToJsonModel(AnalysisResult r) => new
+    {
+        tool = "FarmSat",
+        version = typeof(ReportWriter).Assembly.GetName().Version?.ToString(3),
+        disclaimer = Disclaimer,
+        attribution = AttributionFor(r),
+        field = new { name = r.FieldName, areaHectares = Math.Round(r.AreaHectares, 2) },
+        scene = new { id = r.Scene.Id, datetime = r.Scene.Datetime, platform = r.Scene.Platform, sceneCloudCover = Math.Round(r.Scene.SceneCloudCover, 1), source = r.Scene.Source },
+        fieldCloudFraction = Math.Round(r.FieldCloudFraction, 3),
+        validFraction = Math.Round(r.ValidFraction, 3),
+        ndvi = r.Ndvi,
+        savi = r.Savi,
+        classes = r.Classes.Select(c => new { c.Key, c.LabelAr, c.LabelEn, share = Math.Round(c.Share, 3), c.Color }),
+        summary = r.Summary,
+        imageBounds = new { west = r.ImageBounds.MinLon, south = r.ImageBounds.MinLat, east = r.ImageBounds.MaxLon, north = r.ImageBounds.MaxLat },
+        image = new { width = r.ImageWidth, height = r.ImageHeight },
+        warnings = r.Warnings,
+        legend = ColorRamp.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
+    };
+
+    public static void WriteFolder(AnalysisResult r, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "truecolor.png"), r.TrueColorPng);
+        File.WriteAllBytes(Path.Combine(folder, "ndvi.png"), r.NdviPng);
+        File.WriteAllBytes(Path.Combine(folder, "savi.png"), r.SaviPng);
+        File.WriteAllBytes(Path.Combine(folder, "ndvi.tif"), NdviGeoTiff(r));
+        File.WriteAllText(Path.Combine(folder, "report.json"), JsonSerializer.Serialize(ToJsonModel(r), Json));
+        File.WriteAllText(Path.Combine(folder, "report.md"), Markdown(r));
+        File.WriteAllText(Path.Combine(folder, "report.html"), Html(r));
+    }
+
+    /// <summary>
+    /// NDVI as a GeoTIFF in Web Mercator (EPSG:3857), stored as UInt16: value = (NDVI + 1) * 10000, 0 = no data.
+    /// </summary>
+    public static byte[] NdviGeoTiff(AnalysisResult r)
+    {
+        const double R = 6378137.0;
+        var data = new ushort[r.NdviGrid.Length];
+        for (int i = 0; i < data.Length; i++)
+        {
+            float v = r.NdviGrid[i];
+            data[i] = float.IsNaN(v) ? (ushort)0 : (ushort)Math.Clamp(Math.Round((v + 1) * 10000), 1, 20000);
+        }
+        double pixel = (r.ImageBounds.MaxLon - r.ImageBounds.MinLon) / r.ImageWidth * Math.PI / 180 * R;
+        double originX = r.ImageBounds.MinLon * Math.PI / 180 * R;
+        double originY = OutputGrid.MercY(r.ImageBounds.MaxLat) * R;
+        return CogWriter.Write(data, r.ImageWidth, r.ImageHeight, 1, 16, originX, originY, pixel, 3857);
+    }
+
+    private static string P(double v) => Pct.Of(v);
+    private static string F(double v) => v.ToString("0.00", CultureInfo.InvariantCulture);
+
+    public static string Markdown(AnalysisResult r)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"# FarmSat: {r.FieldName}");
+        sb.AppendLine();
+        sb.AppendLine($"> {Disclaimer}");
+        sb.AppendLine("> المشروع لسه تحت التطوير ومش نهائي. المؤشرات دي علامات، مش تشخيص.");
+        sb.AppendLine();
+        sb.AppendLine($"**{r.Summary.HeadlineAr}**");
+        foreach (var d in r.Summary.DetailsAr) sb.AppendLine($"- {d}");
+        sb.AppendLine();
+        sb.AppendLine($"**{r.Summary.HeadlineEn}**");
+        foreach (var d in r.Summary.DetailsEn) sb.AppendLine($"- {d}");
+        sb.AppendLine();
+        sb.AppendLine("| | |");
+        sb.AppendLine("| --- | --- |");
+        sb.AppendLine($"| Image date | {r.Scene.Datetime:yyyy-MM-dd} ({r.Scene.Platform}) |");
+        sb.AppendLine($"| Scene | {r.Scene.Id} via {r.Scene.Source} |");
+        sb.AppendLine($"| Field area | {r.AreaHectares:0.0} ha |");
+        sb.AppendLine($"| Cloud over field | {P(r.FieldCloudFraction)} |");
+        sb.AppendLine($"| Clear pixels used | {P(r.ValidFraction)} |");
+        sb.AppendLine($"| NDVI mean / median | {F(r.Ndvi.Mean)} / {F(r.Ndvi.Median)} |");
+        sb.AppendLine($"| SAVI mean / median | {F(r.Savi.Mean)} / {F(r.Savi.Median)} |");
+        sb.AppendLine();
+        sb.AppendLine("| Class | الفئة | Share |");
+        sb.AppendLine("| --- | --- | --- |");
+        foreach (var c in r.Classes) sb.AppendLine($"| {c.LabelEn} | {c.LabelAr} | {P(c.Share)} |");
+        if (r.Warnings.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Warnings:");
+            foreach (var w in r.Warnings) sb.AppendLine($"- {w}");
+        }
+        sb.AppendLine();
+        sb.AppendLine("![True colour](truecolor.png) ![NDVI](ndvi.png) ![SAVI](savi.png)");
+        sb.AppendLine();
+        sb.AppendLine(AttributionFor(r) + ".");
+        return sb.ToString();
+    }
+
+    public static string Html(AnalysisResult r)
+    {
+        string E(string s) => WebUtility.HtmlEncode(s);
+        string legend = string.Join("", ColorRamp.LegendStops.Select(s => $"<span style=\"background:{s.Hex}\">{s.Value:0.00}</span>"));
+        string classes = string.Join("", r.Classes.Select(c =>
+            $"<tr><td><i style=\"background:{c.Color}\"></i>{E(c.LabelAr)}</td><td>{E(c.LabelEn)}</td><td>{P(c.Share)}</td></tr>"));
+        return $$"""
+        <!doctype html>
+        <html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>FarmSat: {{E(r.FieldName)}}</title>
+        <style>
+        body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;max-width:960px;margin:24px auto;padding:0 16px;color:#1d2a1f}
+        .wip{background:#fff4d6;border:1px solid #e8c36a;padding:8px 12px;border-radius:8px}
+        .imgs{display:flex;gap:12px;flex-wrap:wrap}.imgs figure{margin:0}.imgs img{max-width:300px;image-rendering:pixelated;border:1px solid #ccc;background:#eee}
+        table{border-collapse:collapse;margin:12px 0}td{padding:4px 10px;border-bottom:1px solid #ddd}
+        i{display:inline-block;width:12px;height:12px;margin-inline-end:6px;border-radius:2px}
+        .legend span{display:inline-block;padding:2px 8px;color:#fff;font-size:12px}
+        .en{direction:ltr;text-align:left;color:#444}
+        </style></head><body>
+        <p class="wip">المشروع لسه تحت التطوير ومش نهائي، ومينفعش يتستخدم في شغل حقيقي.<br><span class="en">{{E(Disclaimer)}}</span></p>
+        <h1>{{E(r.FieldName)}}</h1>
+        <h2>{{E(r.Summary.HeadlineAr)}}</h2>
+        <ul>{{string.Join("", r.Summary.DetailsAr.Select(d => $"<li>{E(d)}</li>"))}}</ul>
+        <div class="en"><strong>{{E(r.Summary.HeadlineEn)}}</strong><ul>{{string.Join("", r.Summary.DetailsEn.Select(d => $"<li>{E(d)}</li>"))}}</ul></div>
+        <div class="imgs">
+        <figure><img src="truecolor.png" alt="true colour"><figcaption>صورة طبيعية</figcaption></figure>
+        <figure><img src="ndvi.png" alt="NDVI"><figcaption>NDVI</figcaption></figure>
+        <figure><img src="savi.png" alt="SAVI"><figcaption>SAVI</figcaption></figure>
+        </div>
+        <p class="legend" dir="ltr">{{legend}}</p>
+        <table>{{classes}}</table>
+        <table>
+        <tr><td>تاريخ الصورة</td><td dir="ltr">{{r.Scene.Datetime:yyyy-MM-dd}} ({{E(r.Scene.Platform ?? "")}})</td></tr>
+        <tr><td>المساحة</td><td dir="ltr">{{r.AreaHectares:0.0}} ha</td></tr>
+        <tr><td>السحاب فوق الأرض</td><td dir="ltr">{{P(r.FieldCloudFraction)}}</td></tr>
+        <tr><td>NDVI</td><td dir="ltr">mean {{F(r.Ndvi.Mean)}}, median {{F(r.Ndvi.Median)}}</td></tr>
+        <tr><td>SAVI</td><td dir="ltr">mean {{F(r.Savi.Mean)}}, median {{F(r.Savi.Median)}}</td></tr>
+        </table>
+        <p class="en">{{E(AttributionFor(r))}}. Scene {{E(r.Scene.Id)}} via {{E(r.Scene.Source)}}.</p>
+        </body></html>
+        """;
+    }
+}

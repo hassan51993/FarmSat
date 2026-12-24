@@ -1,0 +1,34 @@
+export type Geometry = { type: 'Polygon'; coordinates: number[][][] };
+
+export type IndexStats = { mean: number; median: number; min: number; max: number; p10: number; p90: number };
+
+export type Report = {
+  tool: string;
+  version: string;
+  disclaimer: string;
+  attribution: string;
+  field: { name: string; areaHectares: number };
+  scene: { id: string; datetime: string; platform: string | null; sceneCloudCover: number; source: string };
+  fieldCloudFraction: number;
+  validFraction: number;
+  ndvi: IndexStats;
+  savi: IndexStats;
+  classes: { key: string; labelAr: string; labelEn: string; share: number; color: string }[];
+  summary: { status: string; headlineAr: string; headlineEn: string; detailsAr: string[]; detailsEn: string[] };
+  imageBounds: { west: number; south: number; east: number; north: number };
+  image: { width: number; height: number };
+  warnings: string[];
+  legend: { value: number; color: string }[];
+};
+
+export type AnalyzeResponse = {
+  report: Report;
+  field: Geometry;
+  images: { trueColor: string; ndvi: string; savi: string };
+};
+
+export type AnalyzeRequest =
+  | { geometry: Geometry; days?: number; maxCloud?: number; source?: string; name?: string }
+  | { lat: number; lon: number; radiusMeters: number; days?: number; maxCloud?: number; source?: string; name?: string };
+
+export type LayerKey = 'ndvi' | 'savi' | 'trueColor';

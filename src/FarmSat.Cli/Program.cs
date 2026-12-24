@@ -1,0 +1,114 @@
+using System.Globalization;
+using FarmSat.Core;
+using FarmSat.Core.Analysis;
+using FarmSat.Core.Geo;
+using FarmSat.Core.Reports;
+
+return await Cli.RunAsync(args);
+
+static class Cli
+{
+    private const string Help = """
+    FarmSat 0.1 (work in progress, not for production use)
+    Satellite image + crop health (NDVI, SAVI) for a farm field, from free Sentinel-2 data.
+
+    Usage:
+      farmsat check --geojson field.geojson [options]
+      farmsat check --kml field.kml [options]
+      farmsat check --lat 30.40 --lon 30.37 --radius 400 [options]
+
+    Options:
+      --out <folder>        Output folder (default: farmsat-output)
+      --days <n>            Look back n days for an image (default: 45)
+      --to <yyyy-mm-dd>     Last day to search (default: today)
+      --max-cloud <0..1>    Max share of the field under cloud (default: 0.2)
+      --source <name>       auto | earth-search | aws-bucket | demo (default: auto)
+      --name <text>         Field name for the report
+
+    Output: truecolor.png, ndvi.png, savi.png, ndvi.tif, report.json, report.md, report.html
+    """;
+
+    public static async Task<int> RunAsync(string[] args)
+    {
+        if (args.Length == 0 || args[0] is "-h" or "--help" or "help") { Console.WriteLine(Help); return 0; }
+        if (args[0] != "check") { Console.Error.WriteLine($"Unknown command '{args[0]}'.\n\n{Help}"); return 2; }
+
+        var opts = ParseOptions(args.Skip(1).ToArray());
+        if (opts is null) return 2;
+
+        Field field;
+        try { field = BuildField(opts); }
+        catch (Exception e) when (e is FormatException or ArgumentException or IOException)
+        {
+            Console.Error.WriteLine($"Could not read the field: {e.Message}");
+            return 2;
+        }
+
+        string source = opts.GetValueOrDefault("source", "auto");
+        var analysisOptions = new AnalysisOptions
+        {
+            Days = int.Parse(opts.GetValueOrDefault("days", "45"), CultureInfo.InvariantCulture),
+            MaxFieldCloud = double.Parse(opts.GetValueOrDefault("max-cloud", "0.2"), CultureInfo.InvariantCulture),
+            To = opts.TryGetValue("to", out var to) ? DateOnly.Parse(to, CultureInfo.InvariantCulture) : null,
+        };
+        string outDir = opts.GetValueOrDefault("out", "farmsat-output");
+
+        Console.WriteLine($"Field '{field.Name}', {field.AreaHectares():0.0} ha. Searching {source} for the last {analysisOptions.Days} days...");
+        using var http = FarmSatServices.CreateHttpClient();
+        var analyzer = FarmSatServices.CreateAnalyzer(source, http);
+        try
+        {
+            var result = await analyzer.AnalyzeAsync(field, analysisOptions);
+            ReportWriter.WriteFolder(result, outDir);
+            Console.WriteLine();
+            Console.WriteLine($"Image: {result.Scene.Datetime:yyyy-MM-dd} {result.Scene.Id} ({result.Scene.Source})");
+            Console.WriteLine($"Cloud over field: {Pct.Of(result.FieldCloudFraction)}, clear pixels: {Pct.Of(result.ValidFraction)}");
+            Console.WriteLine($"NDVI mean {result.Ndvi.Mean:0.00}, SAVI mean {result.Savi.Mean:0.00}");
+            Console.WriteLine(result.Summary.HeadlineEn);
+            foreach (var d in result.Summary.DetailsEn) Console.WriteLine($"  - {d}");
+            foreach (var w in result.Warnings) Console.WriteLine($"Warning: {w}");
+            Console.WriteLine($"\nWrote {Path.GetFullPath(outDir)} (open report.html)");
+            Console.WriteLine(ReportWriter.AttributionFor(result) + ".");
+            return 0;
+        }
+        catch (NoImageFoundException e)
+        {
+            Console.Error.WriteLine(e.Message + " Try --days 90 or a higher --max-cloud.");
+            return 3;
+        }
+        catch (HttpRequestException e)
+        {
+            Console.Error.WriteLine($"Network problem: {e.Message}");
+            return 4;
+        }
+    }
+
+    private static Field BuildField(Dictionary<string, string> o)
+    {
+        Field f;
+        if (o.TryGetValue("geojson", out var g)) f = FieldParser.FromFile(g);
+        else if (o.TryGetValue("kml", out var k)) f = FieldParser.FromFile(k);
+        else if (o.TryGetValue("lat", out var lat) && o.TryGetValue("lon", out var lon))
+        {
+            double radius = double.Parse(o.GetValueOrDefault("radius", "300"), CultureInfo.InvariantCulture);
+            f = Field.Circle(new GeoPoint(double.Parse(lon, CultureInfo.InvariantCulture), double.Parse(lat, CultureInfo.InvariantCulture)), radius);
+        }
+        else throw new ArgumentException("Give --geojson, --kml, or --lat and --lon.");
+        return o.TryGetValue("name", out var name) ? new Field(f.Ring, name) : f;
+    }
+
+    private static Dictionary<string, string>? ParseOptions(string[] args)
+    {
+        var d = new Dictionary<string, string>();
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (!args[i].StartsWith("--") || i + 1 >= args.Length)
+            {
+                Console.Error.WriteLine($"Unexpected argument '{args[i]}'.\n\n{Help}");
+                return null;
+            }
+            d[args[i][2..]] = args[++i];
+        }
+        return d;
+    }
+}
