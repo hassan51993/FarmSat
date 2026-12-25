@@ -37,6 +37,7 @@ jobs:
       - name: Make the GIF
         working-directory: docs/img
         run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg > /dev/null
           ffmpeg -y -loglevel error -framerate 1.2 -i frames/%02d.png \
             -vf "fps=12,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160[p];[b][p]paletteuse=dither=bayer:bayer_scale=4" \
             demo.gif

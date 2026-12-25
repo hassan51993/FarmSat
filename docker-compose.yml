@@ -1,0 +1,11 @@
+# One command: docker compose up  ->  http://localhost:8080
+# Offline demo data (no satellite download): FARMSAT_SOURCE=demo docker compose up
+services:
+  farmsat:
+    build: .
+    image: farmsat:local
+    ports:
+      - "8080:8080"
+    environment:
+      FARMSAT_SOURCE: ${FARMSAT_SOURCE:-auto}
+    restart: unless-stopped

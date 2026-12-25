@@ -1,0 +1,42 @@
+# Checks that `docker compose up` really works: builds the image and calls the API with the offline demo data.
+# Runs only when the Docker files or the dependency lists change, or by hand. Free standard runner.
+name: docker
+
+on:
+  push:
+    branches: [main]
+    paths: ['Dockerfile', 'docker-compose.yml', '.dockerignore', 'web/package*.json', '**/*.csproj', '.github/workflows/docker.yml']
+  pull_request:
+    paths: ['Dockerfile', 'docker-compose.yml', '.dockerignore', 'web/package*.json', '**/*.csproj', '.github/workflows/docker.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start (demo data)
+        run: FARMSAT_SOURCE=demo docker compose up -d --build
+      - name: Health
+        run: |
+          for i in $(seq 1 30); do curl -fsS http://localhost:8080/api/health && exit 0; sleep 2; done
+          exit 1
+      - name: Page, analysis and trend
+        run: |
+          curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
+          curl -fsS -X POST http://localhost:8080/api/analyze -H 'content-type: application/json' \
+            -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280}' | grep -q '"summary"'
+          curl -fsS -X POST http://localhost:8080/api/trend -H 'content-type: application/json' \
+            -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280}' | grep -q '"points"'
+      - if: always()
+        run: |
+          docker compose logs --tail 50
+          docker compose down
