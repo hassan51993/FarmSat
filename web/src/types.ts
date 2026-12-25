@@ -36,7 +36,19 @@ export type AnalyzeRequest =
   | { geometry: Geometry; days?: number; maxCloud?: number; source?: string; name?: string }
   | { lat: number; lon: number; radiusMeters: number; days?: number; maxCloud?: number; source?: string; name?: string };
 
-export type LayerKey = 'ndvi' | 'savi' | 'ndmi' | 'ndwi' | 'trueColor' | 'change';
+export type LayerKey = 'ndvi' | 'savi' | 'ndmi' | 'ndwi' | 'trueColor' | 'change' | 'radar';
+
+export type RadarPoint = { date: string; sceneId: string; vvDb: number; vhDb: number; vhMinusVvDb: number; validFraction: number };
+
+export type RadarResponse = {
+  radar: {
+    experimental: string; experimentalAr: string; source: string; orbitState: string; relativeOrbit: number | null;
+    passesFound: number; points: RadarPoint[]; warnings: string[]; attribution: string;
+    imageBounds: { west: number; south: number; east: number; north: number };
+    legend: { value: number; color: string }[];
+  };
+  image: string | null;
+};
 
 export type FieldsRequest = { geoJson?: unknown; kml?: string; days?: number; maxCloud?: number; source?: string };
 

@@ -34,6 +34,11 @@ test('coordinates in, health overlay on the map', async ({ page }) => {
   await expect(page.getByTestId('trend-chart-water')).toBeVisible();
   await page.getByTestId('metric-ndvi').click();
 
+  // Experimental radar (demo passes here): a chart and a map layer.
+  await page.getByTestId('radar').click();
+  await expect(page.getByTestId('radar-chart')).toBeVisible();
+  await expect(page.getByTestId('layer-radar')).toHaveClass('on');
+
   // Two dates side by side: three months ago the demo crop was young, so most of the field is greener now.
   await page.getByTestId('compare').click();
   await expect(page.getByTestId('compare-result')).toBeVisible();

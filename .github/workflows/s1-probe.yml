@@ -16,3 +16,9 @@ jobs:
           global-json-file: global.json
       - name: Radar trend for the public sample pivot
         run: dotnet run --project src/FarmSat.Cli -c Release -- radar --lat 30.4071 --lon 30.3908 --radius 280 --days 60 --out radar-out
+      - name: Keep the radar picture for a day, to check where the field lands
+        uses: actions/upload-artifact@v4
+        with:
+          name: radar-out
+          path: radar-out/
+          retention-days: 1

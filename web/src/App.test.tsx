@@ -59,8 +59,8 @@ describe('map flow', () => {
     const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
     expect(body).toMatchObject({ lat: 30.4071, lon: 30.3908, radiusMeters: 280 });
 
+    await waitFor(() => expect(document.querySelector('img.farmsat-overlay')).not.toBeNull());
     const overlay = document.querySelector('img.farmsat-overlay') as HTMLImageElement;
-    expect(overlay).not.toBeNull();
     expect(overlay.src).toBe(png);
     expect(screen.getByTestId('date').textContent).toBe('2026-12-21');
 
@@ -171,6 +171,36 @@ describe('map flow', () => {
     expect(chart.textContent).toContain('a lot');
     expect(chart.textContent).toContain('9%');
     expect(screen.getAllByTestId('trend-alert-dot')).toHaveLength(1);
+  });
+
+  it('shows the experimental radar trend and its layer', async () => {
+    const radar = {
+      radar: {
+        experimental: 'Experimental. Radar sees through cloud.', experimentalAr: 'تجريبي.', source: 'demo', orbitState: 'ascending', relativeOrbit: 58,
+        passesFound: 12, warnings: [], attribution: 'Demo data',
+        imageBounds: response.report.imageBounds,
+        legend: [{ value: -26, color: '#1e1e1e' }, { value: -12, color: '#289646' }],
+        points: [
+          { date: '2026-12-12', sceneId: 'A', vvDb: -12.7, vhDb: -21.1, vhMinusVvDb: -8.4, validFraction: 1 },
+          { date: '2026-12-24', sceneId: 'B', vvDb: -11.8, vhDb: -19.3, vhMinusVvDb: -7.5, validFraction: 1 },
+        ],
+      },
+      image: png,
+    };
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(response), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(radar), { status: 200 }));
+    render(<App />);
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('radar')).toBeTruthy());
+    expect(screen.queryByTestId('layer-radar')).toBeNull();
+    fireEvent.click(screen.getByTestId('radar'));
+    await waitFor(() => expect(screen.getByTestId('radar-result')).toBeTruthy());
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/radar');
+    expect(screen.getByTestId('radar-result').textContent).toContain('Experimental');
+    expect(screen.getByTestId('radar-table').textContent).toContain('-19.3');
+    expect(screen.getByTestId('layer-radar').className).toBe('on');
   });
 
   it('offers the moisture (NDMI) layer when the image has it', async () => {

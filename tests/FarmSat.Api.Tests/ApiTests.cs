@@ -138,4 +138,18 @@ public class ApiTests : IClassFixture<ApiTests.DemoApi>
         Assert.Equal("application/pdf", pdf.Content.Headers.ContentType!.MediaType);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/fields", new { days = 30 })).StatusCode);
     }
+
+    [Fact]
+    public async Task Radar_returns_an_experimental_backscatter_trend()
+    {
+        var resp = await _client.PostAsJsonAsync("/api/radar", new { lat = 30.4071, lon = 30.3908, radiusMeters = 280, days = 60 });
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
+        var radar = json.GetProperty("radar");
+        Assert.StartsWith("Experimental", radar.GetProperty("experimental").GetString());
+        var points = radar.GetProperty("points").EnumerateArray().ToList();
+        Assert.True(points.Count >= 8, $"{points.Count} passes");
+        Assert.True(points[0].GetProperty("vhDb").GetDouble() < points[^1].GetProperty("vhDb").GetDouble());
+        Assert.StartsWith("data:image/png;base64,", json.GetProperty("image").GetString());
+    }
 }

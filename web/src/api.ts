@@ -1,4 +1,4 @@
-import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, FieldsRequest, FieldsResponse, Trend } from './types';
+import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, FieldsRequest, FieldsResponse, RadarResponse, Trend } from './types';
 
 export class ApiError extends Error {}
 
@@ -13,6 +13,11 @@ export async function trend(req: AnalyzeRequest, signal?: AbortSignal): Promise<
 /** The clearest image near each date and the NDVI change between them. Dates are yyyy-mm-dd. */
 export async function compare(req: AnalyzeRequest, before: string, after: string, signal?: AbortSignal): Promise<CompareResponse> {
   return post<CompareResponse>('/api/compare', { ...req, before, after }, signal);
+}
+
+/** Experimental: Sentinel-1 radar backscatter over time, which sees through cloud. */
+export async function radar(req: AnalyzeRequest & { days?: number }, signal?: AbortSignal): Promise<RadarResponse> {
+  return post<RadarResponse>('/api/radar', req, signal);
 }
 
 /** Several fields at once, ranked so the one that needs a look comes first. */

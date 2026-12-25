@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import MapView, { type ManyField, type Overlay } from './MapView';
 import FieldsPanel from './FieldsPanel';
+import RadarPanel from './RadarPanel';
 import Legend from './Legend';
 import TrendChart, { type Metric } from './TrendChart';
 import CompareView from './CompareView';
 import { analyze, compare as fetchCompare, downloadReport, trend as fetchTrend } from './api';
 import { num, parseLatLon, pct } from './format';
 import { dictionaries, initialLang, saveLang, type Lang } from './i18n';
-import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, Geometry, LayerKey, Trend } from './types';
+import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, Geometry, LayerKey, RadarResponse, Trend } from './types';
 
 const SAMPLE = { latlon: '30.4071, 30.3908', radius: '280' };
 
@@ -22,6 +23,7 @@ export default function App() {
     { key: 'ndwi', label: t.ndwi },
     { key: 'trueColor', label: t.trueColor },
     { key: 'change', label: t.layerChange },
+    { key: 'radar', label: t.radarLayer },
   ];
 
   const [mode, setMode] = useState<'draw' | 'coords' | 'fields'>('coords');
@@ -50,6 +52,7 @@ export default function App() {
   const [cmp, setCmp] = useState<CompareResponse | null>(null);
   const [cmpLoading, setCmpLoading] = useState(false);
   const [cmpError, setCmpError] = useState<string | null>(null);
+  const [radarData, setRadarData] = useState<RadarResponse | null>(null);
 
   const point = parseLatLon(latlon);
   const radiusM = Number(radius);
@@ -60,16 +63,16 @@ export default function App() {
   const field = result?.field ?? (mode === 'draw' ? drawn : null);
   const ready = mode === 'draw' ? !!drawn : !!circle;
 
-  const has = (k: LayerKey) => (k === 'ndmi' ? !!result?.images.ndmi : k === 'ndwi' ? !!result?.images.ndwi : k === 'change' ? !!cmp : true);
+  const has = (k: LayerKey) => (k === 'ndmi' ? !!result?.images.ndmi : k === 'ndwi' ? !!result?.images.ndwi : k === 'change' ? !!cmp : k === 'radar' ? !!radarData?.image : true);
   const layers = LAYERS.filter((l) => has(l.key));
   const shown: LayerKey = has(layer) ? layer : 'ndvi';
   const overlay: Overlay | null = result
     ? {
-        url: shown === 'change' ? cmp!.changeImage : (result.images[shown as keyof typeof result.images] ?? result.images.ndvi),
-        bounds: [
-          [result.report.imageBounds.south, result.report.imageBounds.west],
-          [result.report.imageBounds.north, result.report.imageBounds.east],
-        ],
+        url: shown === 'change' ? cmp!.changeImage : shown === 'radar' ? radarData!.image! : (result.images[shown as keyof typeof result.images] ?? result.images.ndvi),
+        bounds: (() => {
+          const b = shown === 'radar' && radarData ? radarData.radar.imageBounds : result.report.imageBounds;
+          return [[b.south, b.west], [b.north, b.east]] as [[number, number], [number, number]];
+        })(),
         opacity,
       }
     : null;
@@ -88,6 +91,7 @@ export default function App() {
     setTrendError(null);
     setCmp(null);
     setCmpError(null);
+    setRadarData(null);
     try {
       const res = await analyze(fieldRequest({ days: Number(days) || 45, maxCloud: (Number(maxCloud) || 20) / 100 }));
       setResult(res);
@@ -148,6 +152,7 @@ export default function App() {
     setTrendError(null);
     setCmp(null);
     setCmpError(null);
+    setRadarData(null);
   }
 
   const r = result?.report;
@@ -257,7 +262,9 @@ export default function App() {
               {t.opacity}
               <input type="range" data-testid="opacity" min={0} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
             </label>
-            {shown === 'change' && cmp
+            {shown === 'radar' && radarData
+              ? <Legend legend={radarData.radar.legend} low={t.legendSmooth} high={t.legendRough} />
+              : shown === 'change' && cmp
               ? <Legend legend={cmp.changeLegend} low={t.legendLoss} high={t.legendGain} midLabel={t.legendSame} />
               : shown === 'ndmi' && r.moistureLegend
                 ? <Legend legend={r.moistureLegend} low={t.legendDry} high={t.legendWet} />
@@ -332,6 +339,9 @@ export default function App() {
                 <p className="attribution" dir="ltr">{trend.attribution}</p>
               </div>
             )}
+
+            <h2>{t.radarTitle}</h2>
+            <RadarPanel t={t} lang={lang} request={() => fieldRequest({})} onImage={(d) => { setRadarData(d); if (d?.image) setLayer('radar'); }} />
 
             <h2>{t.compareTitle}</h2>
             <div className="row">

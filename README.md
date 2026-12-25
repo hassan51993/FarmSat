@@ -34,6 +34,8 @@ agronomists and developers.
   dry, from the short-wave infrared band.
 - **Open water (NDWI).** Green and near-infrared show standing water, a pond or a flooded corner, with the share
   of the field under water. On Lake Qarun (a public lake) it marks 86% of a 700 ha circle as water; on a dry pivot, 0%.
+- **Radar for cloudy weeks (experimental).** Sentinel-1 VV and VH backscatter over the field, one orbit, from
+  Microsoft Planetary Computer with no account and no key. VH rises as a canopy grows, and radar sees through cloud.
 - **Cloud aware.** Uses the Sentinel-2 scene classification to skip images that are cloudy *over your field*,
   not just cloudy on average.
 - **Crop health, moisture and water over time.** Every clear image of the last 6 months as a chart: median NDVI
@@ -95,6 +97,7 @@ dotnet run --project src/FarmSat.Cli -- trend --geojson samples/sample-pivot.geo
 dotnet run --project src/FarmSat.Cli -- report --geojson samples/sample-pivot.geojson --lang ar   # report.pdf
 dotnet run --project src/FarmSat.Cli -- compare --geojson samples/sample-pivot.geojson --before 2026-09-15 --after 2026-12-21
 dotnet run --project src/FarmSat.Cli -- fields --geojson samples/desert-road-pivots.geojson --lang en   # 7 public pivots, ranked
+dotnet run --project src/FarmSat.Cli -- radar --geojson samples/sample-pivot.geojson --days 90   # experimental Sentinel-1
 ```
 
 `--source auto` (default: Earth Search, then the public AWS bucket), `earth-search`, `aws-bucket` or `demo`.
@@ -135,6 +138,7 @@ name the file `farms.local.geojson` or `*.local.kml`; `.gitignore` already skips
 | --- | --- | --- | --- |
 | Sentinel-2 L2A via [Earth Search](https://github.com/Element84/earth-search) | 10 m | No | Free, no service guarantee |
 | The same data in the public [`sentinel-cogs`](https://registry.opendata.aws/sentinel-2-l2a-cogs/) AWS bucket | 10 m | No | Used when the API is down |
+| Sentinel-1 GRD via [Microsoft Planetary Computer](https://planetarycomputer.microsoft.com/dataset/sentinel-1-grd) | 10 m | No (a short-lived read token, given to anyone) | Experimental radar layer |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) tiles | | No | Base map |
 
 The PDF uses the IBM Plex Sans Arabic font under the [SIL Open Font License](src/FarmSat.Pdf/Fonts/OFL.txt).
@@ -158,7 +162,7 @@ two-date comparison, several fields at once, open water (NDWI), English and Arab
 
 Next (ideas, open for discussion in the issues):
 
-1. Sentinel-1 radar for cloudy weeks, when no optical image is clear.
+1. Radar: thermal-noise removal and terrain flattening, and radar in the alerts once it is less experimental.
 
 **Good first issues** (small, well defined, no satellite knowledge needed):
 

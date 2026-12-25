@@ -83,6 +83,33 @@ app.MapPost("/api/trend", async (AnalyzeRequest req, HttpClient http, Cancellati
     }
 });
 
+// Experimental: Sentinel-1 radar for cloudy weeks, from Microsoft Planetary Computer (no account, no key).
+app.MapPost("/api/radar", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
+{
+    if (FieldFrom(req, out var field) is { } bad) return bad;
+    string source = req.Source == "demo" || defaultSource == "demo" ? "demo" : "planetary";
+    try
+    {
+        var t = await FarmSatServices.CreateRadarAnalyzer(source, http).TrendAsync(field, new FarmSat.Core.Radar.RadarOptions
+        {
+            Days = Math.Clamp(req.Days ?? 90, 30, 180),
+        }, ct);
+        return Results.Ok(new
+        {
+            radar = ReportWriter.ToJsonModel(t),
+            image = t.LatestVhPng is null ? null : "data:image/png;base64," + Convert.ToBase64String(t.LatestVhPng),
+        });
+    }
+    catch (NoImageFoundException e)
+    {
+        return Results.NotFound(new { error = "no-image", message = e.Message });
+    }
+    catch (HttpRequestException e)
+    {
+        return Results.Problem(title: "Radar source unreachable", detail: e.Message, statusCode: 502);
+    }
+});
+
 // Two dates side by side: the clearest image near each date, and where NDVI rose or fell between them.
 app.MapPost("/api/compare", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
 {
