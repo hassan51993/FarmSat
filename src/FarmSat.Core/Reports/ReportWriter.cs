@@ -39,6 +39,7 @@ public static class ReportWriter
         validFraction = Math.Round(r.ValidFraction, 3),
         ndvi = r.Ndvi,
         savi = r.Savi,
+        ndmi = r.Ndmi,
         classes = r.Classes.Select(c => new { c.Key, c.LabelAr, c.LabelEn, share = Math.Round(c.Share, 3), c.Color }),
         summary = r.Summary,
         imageBounds = new { west = r.ImageBounds.MinLon, south = r.ImageBounds.MinLat, east = r.ImageBounds.MaxLon, north = r.ImageBounds.MaxLat },
@@ -46,6 +47,7 @@ public static class ReportWriter
         warnings = r.Warnings,
         notes = r.Notes ?? [],
         legend = ColorRamp.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
+        moistureLegend = ColorRamp.Moisture.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
     };
 
     public static string AttributionFor(TrendResult t) => t.Source == "demo"
@@ -94,6 +96,7 @@ public static class ReportWriter
         File.WriteAllBytes(Path.Combine(folder, "truecolor.png"), r.TrueColorPng);
         File.WriteAllBytes(Path.Combine(folder, "ndvi.png"), r.NdviPng);
         File.WriteAllBytes(Path.Combine(folder, "savi.png"), r.SaviPng);
+        if (r.NdmiPng is not null) File.WriteAllBytes(Path.Combine(folder, "ndmi.png"), r.NdmiPng);
         File.WriteAllBytes(Path.Combine(folder, "ndvi.tif"), NdviGeoTiff(r));
         File.WriteAllText(Path.Combine(folder, "report.json"), JsonSerializer.Serialize(ToJsonModel(r), Json));
         File.WriteAllText(Path.Combine(folder, "report.md"), Markdown(r));
@@ -154,7 +157,7 @@ public static class ReportWriter
             foreach (var w in r.Warnings) sb.AppendLine($"- {w}");
         }
         sb.AppendLine();
-        sb.AppendLine("![True colour](truecolor.png) ![NDVI](ndvi.png) ![SAVI](savi.png)");
+        sb.AppendLine("![True colour](truecolor.png) ![NDVI](ndvi.png) ![SAVI](savi.png)" + (r.NdmiPng is null ? "" : " ![NDMI](ndmi.png)"));
         sb.AppendLine();
         sb.AppendLine(AttributionFor(r) + ".");
         return sb.ToString();
@@ -187,6 +190,7 @@ public static class ReportWriter
         <figure><img src="truecolor.png" alt="true colour"><figcaption>صورة طبيعية</figcaption></figure>
         <figure><img src="ndvi.png" alt="NDVI"><figcaption>NDVI</figcaption></figure>
         <figure><img src="savi.png" alt="SAVI"><figcaption>SAVI</figcaption></figure>
+        {{(r.NdmiPng is null ? "" : "<figure><img src=\"ndmi.png\" alt=\"NDMI\"><figcaption>NDMI (moisture)</figcaption></figure>")}}
         </div>
         <p class="legend" dir="ltr">{{legend}}</p>
         <table>{{classes}}</table>

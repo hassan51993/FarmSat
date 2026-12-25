@@ -58,9 +58,19 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
 
         var (redAsset, nirAsset, offsetFixed) = ResolveOffsets(item, red);
         var result = Compute(field, item, sourceName, grid, scl, red, nir, visual, redAsset, nirAsset, warnings, scenes);
-        return offsetFixed
-            ? result with { Notes = ["Pixel values already had the processing-baseline offset removed; it was not applied twice."] }
-            : result;
+        if (offsetFixed)
+            result = result with { Notes = ["Pixel values already had the processing-baseline offset removed; it was not applied twice."] };
+
+        // Moisture (NDMI) needs the 20 m SWIR band. Older or partial items may not have it; then it is left out.
+        if (item.Assets.TryGetValue("swir16", out var swirAsset))
+        {
+            var swir = await ReadSampledAsync(swirAsset, item, grid, ct).ConfigureAwait(false);
+            if (offsetFixed) swirAsset = swirAsset with { Offset = 0 };
+            var ndmi = ComputeNdmi(grid, scl, nir, swir, nirAsset, swirAsset);
+            if (ndmi.Any(v => !float.IsNaN(v)))
+                result = result with { Ndmi = Stats(ndmi), NdmiPng = RenderIndex(grid, ndmi, ColorRamp.Moisture) };
+        }
+        return result;
     }
 
     private static double Score(SceneSample s) => s.Coverage - 2 * s.CloudFraction;
@@ -141,6 +151,21 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
             valid++;
         }
         return (ndvi, savi, inside, valid);
+    }
+
+    private static float[] ComputeNdmi(OutputGrid grid, SceneSample scl, SampledBand nir, SampledBand swir, StacAsset nirAsset, StacAsset swirAsset)
+    {
+        var ndmi = new float[grid.Width * grid.Height];
+        Array.Fill(ndmi, float.NaN);
+        for (int i = 0; i < ndmi.Length; i++)
+        {
+            if (!grid.Inside[i]) continue;
+            ushort n = nir.Values[i], s = swir.Values[i];
+            if (n == nirAsset.Nodata || s == swirAsset.Nodata || Indices.IsSclInvalid(scl.Values[i])) continue;
+            double v = Indices.Ndmi(n * nirAsset.Scale + nirAsset.Offset, s * swirAsset.Scale + swirAsset.Offset);
+            if (!double.IsNaN(v)) ndmi[i] = (float)Math.Clamp(v, -1, 1);
+        }
+        return ndmi;
     }
 
     /// <summary>
@@ -232,8 +257,9 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
         return new IndexStats(Math.Round(v.Average(), 3), Math.Round(Q(0.5), 3), Math.Round(v[0], 3), Math.Round(v[^1], 3), Math.Round(Q(0.1), 3), Math.Round(Q(0.9), 3));
     }
 
-    private static byte[] RenderIndex(OutputGrid grid, float[] index)
+    private static byte[] RenderIndex(OutputGrid grid, float[] index, Ramp? ramp = null)
     {
+        ramp ??= ColorRamp.Vegetation;
         var rgba = new byte[grid.Width * grid.Height * 4];
         for (int i = 0; i < index.Length; i++)
         {
@@ -243,7 +269,7 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
                 rgba[i * 4] = 160; rgba[i * 4 + 1] = 160; rgba[i * 4 + 2] = 160; rgba[i * 4 + 3] = 140; // cloud / no data
                 continue;
             }
-            var (r, g, b) = ColorRamp.For(index[i]);
+            var (r, g, b) = ramp.For(index[i]);
             rgba[i * 4] = r; rgba[i * 4 + 1] = g; rgba[i * 4 + 2] = b; rgba[i * 4 + 3] = 255;
         }
         return PngWriter.WriteRgba(rgba, grid.Width, grid.Height);

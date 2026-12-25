@@ -16,6 +16,7 @@ export default function App() {
   const LAYERS: { key: LayerKey; label: string }[] = [
     { key: 'ndvi', label: 'NDVI' },
     { key: 'savi', label: 'SAVI' },
+    { key: 'ndmi', label: t.ndmi },
     { key: 'trueColor', label: t.trueColor },
   ];
 
@@ -47,9 +48,11 @@ export default function App() {
   const field = result?.field ?? (mode === 'draw' ? drawn : null);
   const ready = mode === 'draw' ? !!drawn : !!circle;
 
+  const layers = LAYERS.filter((l) => l.key !== 'ndmi' || !!result?.images.ndmi);
+  const shown: LayerKey = layer === 'ndmi' && !result?.images.ndmi ? 'ndvi' : layer;
   const overlay: Overlay | null = result
     ? {
-        url: result.images[layer],
+        url: result.images[shown] ?? result.images.ndvi,
         bounds: [
           [result.report.imageBounds.south, result.report.imageBounds.west],
           [result.report.imageBounds.north, result.report.imageBounds.east],
@@ -199,8 +202,8 @@ export default function App() {
             <ul>{(lang === 'ar' ? r.summary.detailsAr : r.summary.detailsEn).map((d) => <li key={d}>{d}</li>)}</ul>
 
             <div className="tabs">
-              {LAYERS.map((l) => (
-                <button key={l.key} data-testid={`layer-${l.key}`} className={layer === l.key ? 'on' : ''} onClick={() => setLayer(l.key)}>
+              {layers.map((l) => (
+                <button key={l.key} data-testid={`layer-${l.key}`} className={shown === l.key ? 'on' : ''} onClick={() => setLayer(l.key)}>
                   {l.label}
                 </button>
               ))}
@@ -209,7 +212,9 @@ export default function App() {
               {t.opacity}
               <input type="range" data-testid="opacity" min={0} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
             </label>
-            {layer !== 'trueColor' && <Legend legend={r.legend} low={t.legendLow} high={t.legendHigh} />}
+            {shown === 'ndmi' && r.moistureLegend
+              ? <Legend legend={r.moistureLegend} low={t.legendDry} high={t.legendWet} />
+              : shown !== 'trueColor' && <Legend legend={r.legend} low={t.legendLow} high={t.legendHigh} />}
 
             <div className="classes">
               {r.classes.map((c) => (
@@ -229,6 +234,7 @@ export default function App() {
                 <tr><td>{t.cloudOverField}</td><td dir="ltr">{pct(r.fieldCloudFraction)}</td></tr>
                 <tr><td>{t.ndviMean}</td><td dir="ltr">{num(r.ndvi.mean)}</td></tr>
                 <tr><td>{t.saviMean}</td><td dir="ltr">{num(r.savi.mean)}</td></tr>
+                {r.ndmi && <tr><td>{t.ndmiMean}</td><td dir="ltr" data-testid="ndmi">{num(r.ndmi.mean)}</td></tr>}
                 <tr><td>{t.source}</td><td dir="ltr">{r.scene.source} · {r.scene.id}</td></tr>
               </tbody>
             </table>

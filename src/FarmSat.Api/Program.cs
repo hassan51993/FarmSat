@@ -43,6 +43,7 @@ app.MapPost("/api/analyze", async (AnalyzeRequest req, HttpClient http, Cancella
                 trueColor = "data:image/png;base64," + Convert.ToBase64String(r.TrueColorPng),
                 ndvi = "data:image/png;base64," + Convert.ToBase64String(r.NdviPng),
                 savi = "data:image/png;base64," + Convert.ToBase64String(r.SaviPng),
+                ndmi = r.NdmiPng is null ? null : "data:image/png;base64," + Convert.ToBase64String(r.NdmiPng),
             },
         });
     }

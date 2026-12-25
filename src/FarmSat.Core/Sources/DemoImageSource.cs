@@ -66,6 +66,7 @@ public sealed class DemoImageSource(RangeReaderFactory readers) : IImageSource
 
             var red = new ushort[w * h];
             var nir = new ushort[w * h];
+            var swir = new ushort[w / 2 * (h / 2)];
             var rgb = newest ? new ushort[w * h * 3] : null;
             for (int i = 0; i < w * h; i++)
             {
@@ -75,6 +76,13 @@ public sealed class DemoImageSource(RangeReaderFactory readers) : IImageSource
                 else { rr = 0.10 - 0.05 * g; nn = 0.20 + 0.16 * g + ripple[i] * g; }         // growing crop
                 red[i] = Dn(rr);
                 nir[i] = Dn(nn);
+                // SWIR (20 m, every other pixel): wet canopy is dark in SWIR, dry sand and the weak patch are bright.
+                int x = i % w, y = i / w;
+                if (x % 2 == 0 && y % 2 == 0 && x / 2 < w / 2 && y / 2 < h / 2)
+                {
+                    double ss = kind[i] == 0 ? 0.45 : kind[i] == 2 && newest ? 0.32 : 0.30 - 0.15 * g;
+                    swir[y / 2 * (w / 2) + x / 2] = Dn(ss);
+                }
                 if (rgb is null) continue;
                 rgb[i * 3] = (ushort)Math.Clamp(rr * 700, 0, 255);
                 rgb[i * 3 + 1] = (ushort)Math.Clamp((nn - rr) * 500 + rr * 500, 0, 255);
@@ -89,11 +97,13 @@ public sealed class DemoImageSource(RangeReaderFactory readers) : IImageSource
             readers.RegisterMemory($"memory://{id}/red", CogWriter.Write(red, w, h, 1, 16, minE, maxN, 10, epsg));
             readers.RegisterMemory($"memory://{id}/nir", CogWriter.Write(nir, w, h, 1, 16, minE, maxN, 10, epsg));
             readers.RegisterMemory($"memory://{id}/scl", CogWriter.Write(scl, sw, sh, 1, 8, minE, maxN, 20, epsg));
+            readers.RegisterMemory($"memory://{id}/swir16", CogWriter.Write(swir, sw, sh, 1, 16, minE, maxN, 20, epsg));
             var assets = new Dictionary<string, StacAsset>
             {
                 ["red"] = new($"memory://{id}/red", 0.0001, -0.1),
                 ["nir"] = new($"memory://{id}/nir", 0.0001, -0.1),
                 ["scl"] = new($"memory://{id}/scl"),
+                ["swir16"] = new($"memory://{id}/swir16", 0.0001, -0.1),
             };
             if (rgb is not null)
             {

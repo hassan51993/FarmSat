@@ -32,6 +32,7 @@ public static class StacItemParser
         ["nir"] = ["nir", "B08"],
         ["scl"] = ["scl", "SCL"],
         ["visual"] = ["visual", "TCI"],
+        ["swir16"] = ["swir16", "B11"],
     };
 
     public static IReadOnlyList<StacItem> ParseFeatureCollection(JsonElement root)
@@ -91,7 +92,7 @@ public static class StacItemParser
                     if (b0.TryGetProperty("offset", out var o)) offset = o.GetDouble();
                     if (b0.TryGetProperty("nodata", out var nd) && nd.ValueKind == JsonValueKind.Number) nodata = (int)nd.GetDouble();
                 }
-                else if (key is "red" or "green" or "blue" or "nir")
+                else if (key is "red" or "green" or "blue" or "nir" or "swir16")
                 {
                     // No metadata: Sentinel-2 L2A DN to reflectance, with the -1000 offset from baseline 04.00 on.
                     scale = 0.0001;

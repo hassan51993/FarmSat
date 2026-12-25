@@ -45,6 +45,9 @@ test('README screenshots and GIF frames', async ({ page }) => {
   await page.getByTestId('layer-savi').click();
   await settle(page, 500);
   await shot('map-savi');
+  await page.getByTestId('layer-ndmi').click();
+  await settle(page, 500);
+  await shot('map-ndmi');
   await page.getByTestId('layer-ndvi').click();
 
   // The trend reads best for one pivot: the sample field, bare in autumn and planted in December.

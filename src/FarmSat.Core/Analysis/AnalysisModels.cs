@@ -47,6 +47,9 @@ public sealed record AnalysisResult(
     IReadOnlyList<string> Warnings,
     IReadOnlyList<StacItem> ScenesConsidered,
     /// <summary>Technical notes for developers (not shown in the web page).</summary>
-    IReadOnlyList<string>? Notes = null);
+    IReadOnlyList<string>? Notes = null,
+    /// <summary>Moisture index; missing when the scene has no SWIR band.</summary>
+    IndexStats? Ndmi = null,
+    byte[]? NdmiPng = null);
 
 public sealed class NoImageFoundException(string message) : Exception(message);

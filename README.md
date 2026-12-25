@@ -29,8 +29,9 @@ agronomists and developers.
 
 ## Features
 
-- **NDVI and SAVI layers** on a Leaflet map, with a legend, an opacity slider and a true-colour layer.
-  SAVI reads better on bright desert soil and sparse planting.
+- **NDVI, SAVI and NDMI layers** on a Leaflet map, with a legend, an opacity slider and a true-colour layer.
+  SAVI reads better on bright desert soil and sparse planting; NDMI (moisture) shows which parts of a field are
+  dry, from the short-wave infrared band.
 - **Cloud aware.** Uses the Sentinel-2 scene classification to skip images that are cloudy *over your field*,
   not just cloudy on average.
 - **Crop health over time.** Every clear image of the last 6 months as a chart: median NDVI, the spread across the
@@ -46,9 +47,9 @@ agronomists and developers.
   `report.html`, `trend.csv`.
 - **Works offline** with built-in demo data, for trying it out and for tests.
 
-| NDVI | SAVI | Over time | Arabic |
+| NDVI | Moisture (NDMI) | Over time | Arabic |
 | --- | --- | --- | --- |
-| ![NDVI layer](docs/img/map-ndvi.png) | ![SAVI layer](docs/img/map-savi.png) | ![Trend chart](docs/img/map-trend.png) | ![Arabic interface](docs/img/map-arabic.png) |
+| ![NDVI layer](docs/img/map-ndvi.png) | ![NDMI moisture layer](docs/img/map-ndmi.png) | ![Trend chart](docs/img/map-trend.png) | ![Arabic interface](docs/img/map-arabic.png) |
 
 ## Quick start
 
@@ -105,7 +106,8 @@ name the file `farms.local.geojson` or `*.local.kml`; `.gitignore` already skips
 2. Reads the scene classification layer (20 m) for the field only, and skips cloudy scenes.
 3. Reads red and near-infrared (10 m) with HTTP range requests, resampled onto a Web Mercator grid that Leaflet
    draws as an image overlay.
-4. Computes NDVI = (NIR − Red) / (NIR + Red) and SAVI with L = 0.5, health classes and a summary.
+4. Computes NDVI = (NIR − Red) / (NIR + Red), SAVI with L = 0.5, and NDMI = (NIR − SWIR1) / (NIR + SWIR1)
+   from the 20 m short-wave infrared band, then the health classes and a summary.
 
 ## Data and licences
 
@@ -131,12 +133,12 @@ use, change and share with attribution. Every output carries **"Contains modifie
 
 ## Roadmap
 
-Done in 0.1: map, NDVI and SAVI, cloud-aware image choice, trend over time, alerts, PDF report,
+Done in 0.1: map, NDVI, SAVI and NDMI, cloud-aware image choice, trend over time, alerts, PDF report,
 English and Arabic.
 
 Next:
 
-1. More indices: NDMI (moisture) and NDWI (water).
+1. Moisture in the trend chart and alerts, and NDWI (open water).
 2. Compare two dates side by side.
 3. Several fields at once, from one GeoJSON file.
 

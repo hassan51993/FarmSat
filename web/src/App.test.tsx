@@ -66,6 +66,25 @@ describe('map flow', () => {
 
     fireEvent.click(screen.getByTestId('layer-trueColor'));
     await waitFor(() => expect(document.querySelectorAll('img.farmsat-overlay').length).toBe(1));
+    // No SWIR band in this response, so no moisture layer.
+    expect(screen.queryByTestId('layer-ndmi')).toBeNull();
+  });
+
+  it('offers the moisture (NDMI) layer when the image has it', async () => {
+    const withNdmi = {
+      ...response,
+      report: { ...response.report, ndmi: { mean: 0.31, median: 0.35, min: -0.1, max: 0.5, p10: 0.0, p90: 0.45 },
+        moistureLegend: [{ value: -0.4, color: '#8c510a' }, { value: 0, color: '#f6e8c3' }, { value: 0.5, color: '#01665e' }] },
+      images: { ...response.images, ndmi: png },
+    };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(withNdmi), { status: 200 }));
+    render(<App />);
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('layer-ndmi')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('layer-ndmi'));
+    expect(screen.getByTestId('legend').textContent).toContain('wet');
+    expect(screen.getByTestId('ndmi').textContent).toBe('0.31');
   });
 
   it('speaks English by default, switches to Arabic, and shows the trend with its alert', async () => {
