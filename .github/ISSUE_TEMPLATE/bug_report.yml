@@ -1,0 +1,46 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please do not paste coordinates of a private farm; a nearby public area, or a drawn
+        shape that shows the problem, is enough.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. docker compose up
+        2. Click "Try a sample field"
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: FarmSat version or commit
+      placeholder: 0.1.0-alpha / abc1234
+  - type: dropdown
+    id: how
+    attributes:
+      label: How you run it
+      options: [Docker, From source (dotnet run), CLI, Other]
+  - type: dropdown
+    id: source
+    attributes:
+      label: Image source
+      options: [auto, earth-search, aws-bucket, demo]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error message
+      render: text

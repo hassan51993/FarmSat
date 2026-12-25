@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question
+    url: https://github.com/hassan51993/FarmSat/issues/new?labels=question
+    about: Ask how to use FarmSat, or about the data and the indices.

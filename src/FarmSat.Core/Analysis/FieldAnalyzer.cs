@@ -57,8 +57,10 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
             : null;
 
         var (redAsset, nirAsset, offsetFixed) = ResolveOffsets(item, red);
-        if (offsetFixed) warnings.Add("Pixel values already had the processing-baseline offset removed; it was not applied twice.");
-        return Compute(field, item, sourceName, grid, scl, red, nir, visual, redAsset, nirAsset, warnings, scenes);
+        var result = Compute(field, item, sourceName, grid, scl, red, nir, visual, redAsset, nirAsset, warnings, scenes);
+        return offsetFixed
+            ? result with { Notes = ["Pixel values already had the processing-baseline offset removed; it was not applied twice."] }
+            : result;
     }
 
     private static double Score(SceneSample s) => s.Coverage - 2 * s.CloudFraction;
@@ -205,12 +207,13 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
             }).ConfigureAwait(false);
 
         var series = points.OfType<TrendPoint>().OrderBy(p => p.Date).ToList();
-        if (offsetFixes > 0) warnings.Add("Some images already had the processing-baseline offset removed; it was not applied twice.");
+        var notes = new List<string>();
+        if (offsetFixes > 0) notes.Add($"{offsetFixes} images already had the processing-baseline offset removed; it was not applied twice.");
         if (series.Count == 0) warnings.Add("Every image in the window was too cloudy over the field.");
         else if (series.Count < 3) warnings.Add("Fewer than three clear images, so the trend is rough.");
 
         return new TrendResult(field.Name, field.AreaHectares(), from, to, sourceName, series, byDate.Count, cloudy,
-            TrendAlerts.Detect(series, to, options.Alerts), warnings);
+            TrendAlerts.Detect(series, to, options.Alerts), warnings, notes);
     }
 
     /// <summary>Keeps at most <paramref name="max"/> items spread evenly, always keeping the newest.</summary>

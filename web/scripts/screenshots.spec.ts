@@ -47,6 +47,10 @@ test('README screenshots and GIF frames', async ({ page }) => {
   await shot('map-savi');
   await page.getByTestId('layer-ndvi').click();
 
+  // The trend reads best for one pivot: the sample field, bare in autumn and planted in December.
+  await page.getByTestId('sample').click();
+  await page.getByTestId('analyze').click();
+  await expect(page.locator('img.farmsat-overlay')).toBeVisible({ timeout: 180_000 });
   await page.getByTestId('trend').click();
   await expect(page.getByTestId('trend-chart')).toBeVisible({ timeout: 240_000 });
   await page.getByTestId('trend-chart').scrollIntoViewIfNeeded();

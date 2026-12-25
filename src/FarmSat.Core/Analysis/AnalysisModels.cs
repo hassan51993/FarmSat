@@ -45,6 +45,8 @@ public sealed record AnalysisResult(
     byte[] SaviPng,
     float[] NdviGrid,
     IReadOnlyList<string> Warnings,
-    IReadOnlyList<StacItem> ScenesConsidered);
+    IReadOnlyList<StacItem> ScenesConsidered,
+    /// <summary>Technical notes for developers (not shown in the web page).</summary>
+    IReadOnlyList<string>? Notes = null);
 
 public sealed class NoImageFoundException(string message) : Exception(message);

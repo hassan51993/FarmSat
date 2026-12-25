@@ -44,6 +44,7 @@ public static class ReportWriter
         imageBounds = new { west = r.ImageBounds.MinLon, south = r.ImageBounds.MinLat, east = r.ImageBounds.MaxLon, north = r.ImageBounds.MaxLat },
         image = new { width = r.ImageWidth, height = r.ImageHeight },
         warnings = r.Warnings,
+        notes = r.Notes ?? [],
         legend = ColorRamp.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
     };
 
@@ -66,6 +67,7 @@ public static class ReportWriter
         points = t.Points,
         alerts = t.Alerts,
         warnings = t.Warnings,
+        notes = t.Notes ?? [],
     };
 
     /// <summary>One row per clear image, for a spreadsheet.</summary>

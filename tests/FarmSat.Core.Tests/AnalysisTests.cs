@@ -85,7 +85,7 @@ public class AnalysisTests
         var item = SceneBuilder.Build(readers, Pivot, "HARMONIZED", DateTimeOffset.UtcNow, (_, _) => (0.05, 0.40), dataOffset: 0);
         var r = await new FieldAnalyzer(new FixedSource(item), readers).AnalyzeAsync(Pivot);
         Assert.Equal(0.778, r.Ndvi.Median, 2);
-        Assert.Contains(r.Warnings, w => w.Contains("offset"));
+        Assert.Contains(r.Notes!, n => n.Contains("offset")); // a developer note, not a user warning
     }
 
     [Fact]

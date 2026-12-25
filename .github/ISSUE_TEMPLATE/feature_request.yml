@@ -1,0 +1,27 @@
+name: Feature idea
+description: Suggest something FarmSat could do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do for your field, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How it could work. Sketches and links to similar tools are welcome.
+  - type: dropdown
+    id: who
+    attributes:
+      label: You are mostly a
+      options: [Farmer or farm manager, Agronomist, Developer, Researcher or student, Other]
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Help
+      options:
+        - label: I would like to build this myself.

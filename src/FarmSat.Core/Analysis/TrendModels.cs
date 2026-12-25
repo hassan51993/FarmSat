@@ -60,4 +60,6 @@ public sealed record TrendResult(
     int ScenesFound,
     int ScenesSkippedForCloud,
     IReadOnlyList<HealthAlert> Alerts,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    /// <summary>Technical notes for developers (not shown in the web page).</summary>
+    IReadOnlyList<string>? Notes = null);

@@ -71,6 +71,7 @@ static class Cli
             Console.WriteLine(result.Summary.HeadlineEn);
             foreach (var d in result.Summary.DetailsEn) Console.WriteLine($"  - {d}");
             foreach (var w in result.Warnings) Console.WriteLine($"Warning: {w}");
+            foreach (var n in result.Notes ?? []) Console.WriteLine($"Note: {n}");
             Console.WriteLine($"\nWrote {Path.GetFullPath(outDir)} (open report.html)");
             Console.WriteLine(ReportWriter.AttributionFor(result).TrimEnd('.') + ".");
             return 0;
@@ -108,6 +109,7 @@ static class Cli
             foreach (var a in t.Alerts) Console.WriteLine($"Alert ({a.Severity}): {a.MessageEn}");
             if (t.Alerts.Count == 0) Console.WriteLine("No health alerts.");
             foreach (var w in t.Warnings) Console.WriteLine($"Warning: {w}");
+            foreach (var n in t.Notes ?? []) Console.WriteLine($"Note: {n}");
             Console.WriteLine($"\nWrote {Path.GetFullPath(outDir)} (trend.json, trend.csv)");
             Console.WriteLine(ReportWriter.AttributionFor(t).TrimEnd('.') + ".");
             bool fail = opts.GetValueOrDefault("fail-on-alert", "false") is "true" or "1" or "yes";
