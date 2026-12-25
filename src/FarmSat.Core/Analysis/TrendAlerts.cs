@@ -42,6 +42,21 @@ public static class TrendAlerts
                 $"Crop moisture fell: median NDMI is {N(wetNow)}, down from {N(wetBefore)} on {D(prev.Date)}. The field may need water, or it is being harvested; worth a look.",
                 Math.Round(wetBefore - wetNow, 3)));
 
+        if (last.WaterShare is { } waterNow && prev.WaterShare is { } waterBefore)
+        {
+            double change = waterNow - waterBefore;
+            if (change >= t.WaterChange)
+                alerts.Add(new("water-up", "warning", last.Date,
+                    $"الميه المكشوفة على الأرض زادت من {P(waterBefore)} لـ {P(waterNow)}. ممكن ري زيادة أو تسريب أو مطر. الأحسن تبص على الأرض.",
+                    $"Open water on the field grew from {P(waterBefore)} to {P(waterNow)}. It may be over-irrigation, a leak or rain; worth a look.",
+                    Math.Round(change, 3)));
+            else if (-change >= t.WaterChange)
+                alerts.Add(new("water-down", "info", last.Date,
+                    $"الميه المكشوفة على الأرض قلّت من {P(waterBefore)} لـ {P(waterNow)}. لو فيه خزان أو بركة، ممكن تكون بتفضى.",
+                    $"Open water on the field fell from {P(waterBefore)} to {P(waterNow)}. If there is a reservoir or pond, it may be emptying.",
+                    Math.Round(-change, 3)));
+        }
+
         double rise = last.LowShare - prev.LowShare;
         if (rise >= t.LowShareRise)
             alerts.Add(new("low-area-up", "warning", last.Date,

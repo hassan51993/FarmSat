@@ -36,13 +36,13 @@ agronomists and developers.
   of the field under water. On Lake Qarun (a public lake) it marks 86% of a 700 ha circle as water; on a dry pivot, 0%.
 - **Cloud aware.** Uses the Sentinel-2 scene classification to skip images that are cloudy *over your field*,
   not just cloudy on average.
-- **Crop health and moisture over time.** Every clear image of the last 6 months as a chart: median NDVI or NDMI,
-  the spread across the field, and the share that is weak or bare.
+- **Crop health, moisture and water over time.** Every clear image of the last 6 months as a chart: median NDVI
+  or NDMI with the spread across the field, the share that is weak or bare, and the share under open water.
 - **Compare two dates side by side.** Pick a before and an after date; FarmSat takes the clearest image near
   each one and maps where the crop got greener (blue) or less green (red), with the share of the field for each.
 - **Several fields at once.** Load one GeoJSON or KML file with all your fields and get them ranked: the one that
   needs a look first is on top. Every field shows on the map, with a table, CSV, and one PDF for all of them.
-- **Simple alerts.** NDVI or moisture fell since the last clear image, the weak area grew, health slid below its
+- **Simple alerts.** NDVI or moisture fell since the last clear image, open water grew or shrank, the weak area grew, health slid below its
   recent peak, or there has been no clear image for weeks. `farmsat trend --fail-on-alert` exits non-zero for cron jobs.
 - **Plain-language summary** in English and Arabic: how much of the field is planted, how much is weak, and where
   the weakest part is ("north-east").
@@ -153,13 +153,12 @@ use, change and share with attribution. Every output carries **"Contains modifie
 
 ## Roadmap
 
-Done in 0.1: map, NDVI, SAVI and NDMI, cloud-aware image choice, trend over time (health and moisture), alerts, PDF report,
+Done in 0.1: map, NDVI, SAVI and NDMI, cloud-aware image choice, trend over time (health, moisture and open water), alerts, PDF report,
 two-date comparison, several fields at once, open water (NDWI), English and Arabic.
 
 Next (ideas, open for discussion in the issues):
 
-1. Open water in the trend chart and alerts (a corner that floods, or a reservoir that dries out).
-2. Sentinel-1 radar for cloudy weeks, when no optical image is clear.
+1. Sentinel-1 radar for cloudy weeks, when no optical image is clear.
 
 **Good first issues** (small, well defined, no satellite knowledge needed):
 

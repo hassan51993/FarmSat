@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { HealthAlert, TrendPoint } from './types';
 
-export type Metric = 'ndvi' | 'ndmi';
+export type Metric = 'ndvi' | 'ndmi' | 'water';
 
 type Labels = {
   median: string;
@@ -12,6 +12,8 @@ type Labels = {
   moisture: string;
   classes: Record<'bare' | 'weak' | 'moderate' | 'healthy', string>;
   wetness: Record<'dry' | 'moist' | 'wet', string>;
+  water: string;
+  waterBands: Record<'little' | 'much', string>;
 };
 
 const W = 340, H = 190, L = 34, R = 52, T = 14, B = 26;
@@ -25,18 +27,34 @@ type Scale = {
   color: string;
   title: string;
   get: (p: TrendPoint) => { mid: number; lo: number; hi: number } | null;
+  /** How an axis or tooltip value reads. */
+  fmt: (x: number) => string;
+  /** Whether the series has a spread band (the middle 80% of the field). */
+  spread: boolean;
 };
 
-function scaleFor(metric: Metric, labels: Labels): Scale {
+const two = (x: number) => x.toFixed(2);
+const percent = (x: number) => `${Math.round(x * 100)}%`;
+
+function scaleFor(metric: Metric, labels: Labels, points: TrendPoint[]): Scale {
+  if (metric === 'water') {
+    const top = Math.max(0.2, Math.ceil(Math.max(...points.map((p) => p.waterShare ?? 0)) * 1.25 * 10) / 10);
+    return {
+      min: 0, max: top, edges: [0.05], color: '#2166ac', title: labels.water, fmt: percent, spread: false,
+      bands: [labels.waterBands.little, labels.waterBands.much],
+      get: (p) => (p.waterShare == null ? null : { mid: p.waterShare, lo: p.waterShare, hi: p.waterShare }),
+    };
+  }
   return metric === 'ndvi'
     ? {
+        fmt: two, spread: true,
         // The health class edges from the report (bare < 0.15 < weak < 0.30 < moderate < 0.50 < healthy).
         min: 0, max: 1, edges: [0.15, 0.3, 0.5], color: 'var(--green)', title: 'NDVI',
         bands: [labels.classes.bare, labels.classes.weak, labels.classes.moderate, labels.classes.healthy],
         get: (p) => ({ mid: p.ndviMedian, lo: p.ndviP10, hi: p.ndviP90 }),
       }
     : {
-        min: -0.4, max: 0.6, edges: [0, 0.2], color: '#01665e', title: 'NDMI',
+        min: -0.4, max: 0.6, edges: [0, 0.2], color: '#01665e', title: 'NDMI', fmt: two, spread: true,
         bands: [labels.wetness.dry, labels.wetness.moist, labels.wetness.wet],
         get: (p) => (p.ndmiMedian == null ? null : { mid: p.ndmiMedian, lo: p.ndmiP10 ?? p.ndmiMedian, hi: p.ndmiP90 ?? p.ndmiMedian }),
       };
@@ -45,7 +63,7 @@ function scaleFor(metric: Metric, labels: Labels): Scale {
 /** One index per clear image: the median, with the middle 80% of the field as a band. One series, so no legend. */
 export default function TrendChart({ points: all, alerts, labels, metric = 'ndvi' }: { points: TrendPoint[]; alerts: HealthAlert[]; labels: Labels; metric?: Metric }) {
   const [hover, setHover] = useState<number | null>(null);
-  const s = scaleFor(metric, labels);
+  const s = scaleFor(metric, labels, all);
   const points = all.filter((p) => s.get(p) !== null);
   if (points.length === 0) return null;
   const v = points.map((p) => s.get(p)!);
@@ -59,13 +77,13 @@ export default function TrendChart({ points: all, alerts, labels, metric = 'ndvi
   const band =
     v.map((p, i) => `${i ? 'L' : 'M'}${xs[i].toFixed(1)},${Y(p.hi).toFixed(1)}`).join('') +
     v.map((_, j) => { const i = v.length - 1 - j; return `L${xs[i].toFixed(1)},${Y(v[i].lo).toFixed(1)}`; }).join('') + 'Z';
-  const kinds = metric === 'ndvi' ? ['ndvi-drop', 'low-area-up', 'below-peak'] : ['ndmi-drop'];
-  const alertDates = new Set(alerts.filter((a) => a.severity !== 'info' && kinds.includes(a.kind)).map((a) => a.date));
+  const kinds = metric === 'ndvi' ? ['ndvi-drop', 'low-area-up', 'below-peak'] : metric === 'ndmi' ? ['ndmi-drop'] : ['water-up', 'water-down'];
+  const alertDates = new Set(alerts.filter((a) => (a.severity !== 'info' || metric === 'water') && kinds.includes(a.kind)).map((a) => a.date));
   const months = monthTicks(t0, t1);
   const bounds = [s.min, ...s.edges, s.max];
   const h = hover === null ? null : points[hover];
   const hv = hover === null ? null : v[hover];
-  const medianLabel = metric === 'ndvi' ? labels.median : labels.moisture;
+  const medianLabel = metric === 'ndvi' ? labels.median : metric === 'ndmi' ? labels.moisture : labels.water;
 
   return (
     <div className="trend" data-testid={`trend-chart-${metric}`} dir="ltr">
@@ -73,7 +91,7 @@ export default function TrendChart({ points: all, alerts, labels, metric = 'ndvi
         {s.edges.map((e) => (
           <g key={e}>
             <line x1={L} x2={W - R} y1={Y(e)} y2={Y(e)} className="grid" />
-            <text x={L - 4} y={Y(e) + 3} className="axis" textAnchor="end">{e.toFixed(2)}</text>
+            <text x={L - 4} y={Y(e) + 3} className="axis" textAnchor="end">{s.fmt(e)}</text>
           </g>
         ))}
         <text x={L} y={T - 4} className="axis">{s.title}</text>
@@ -85,7 +103,7 @@ export default function TrendChart({ points: all, alerts, labels, metric = 'ndvi
         {months.map((m) => (
           <text key={m.ms} x={X(m.ms)} y={H - 8} className="axis" textAnchor="middle">{m.label}</text>
         ))}
-        <path d={band} className="band" />
+        {s.spread && <path d={band} className="band" />}
         <path d={line} className="line" />
         {hover !== null && <line x1={xs[hover]} x2={xs[hover]} y1={T} y2={Y(s.min)} className="crosshair" />}
         {points.map((p, i) => (
@@ -102,20 +120,21 @@ export default function TrendChart({ points: all, alerts, labels, metric = 'ndvi
       {h && hv && (
         <div className="tip" data-testid="trend-tip" style={{ left: `${(xs[hover!] / W) * 100}%` }}>
           <b>{h.date}</b>
-          <span>{medianLabel}: {hv.mid.toFixed(2)}</span>
-          <span>{labels.band}: {hv.lo.toFixed(2)}–{hv.hi.toFixed(2)}</span>
+          <span>{medianLabel}: {s.fmt(hv.mid)}</span>
+          {s.spread && <span>{labels.band}: {hv.lo.toFixed(2)}–{hv.hi.toFixed(2)}</span>}
           {metric === 'ndvi' && <span>{labels.low}: {Math.round(h.lowShare * 100)}%</span>}
         </div>
       )}
       <details>
         <summary>{labels.table}</summary>
         <table data-testid="trend-table">
-          <thead><tr><th>{labels.date}</th><th>{labels.median}</th><th>{labels.low}</th>{points.some((p) => p.ndmiMedian != null) && <th>{labels.moisture}</th>}</tr></thead>
+          <thead><tr><th>{labels.date}</th><th>{labels.median}</th><th>{labels.low}</th>{points.some((p) => p.ndmiMedian != null) && <th>{labels.moisture}</th>}{points.some((p) => p.waterShare != null) && <th>{labels.water}</th>}</tr></thead>
           <tbody>
             {points.map((p) => (
               <tr key={p.date}>
                 <td>{p.date}</td><td>{p.ndviMedian.toFixed(2)}</td><td>{Math.round(p.lowShare * 100)}%</td>
                 {p.ndmiMedian != null && <td>{p.ndmiMedian.toFixed(2)}</td>}
+                {p.waterShare != null && <td>{percent(p.waterShare)}</td>}
               </tr>
             ))}
           </tbody>

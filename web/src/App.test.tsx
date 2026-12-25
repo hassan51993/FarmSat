@@ -151,6 +151,28 @@ describe('map flow', () => {
     expect(screen.getByTestId('fields-detail').textContent).toContain('Vegetation is weak.');
   });
 
+  it('shows open water over time and its alert', async () => {
+    const water = { trend: { ...trendResponse.trend,
+      alerts: [{ kind: 'water-up', severity: 'warning', date: '2026-12-24', messageAr: 'الميه زادت', messageEn: 'Open water on the field grew', value: 0.08 }],
+      points: trendResponse.trend.points.map((p, i) => ({ ...p, waterShare: i === 2 ? 0.09 : 0.01 })) } };
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(response), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(water), { status: 200 }));
+    render(<App />);
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('trend')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('trend'));
+    await waitFor(() => expect(screen.getByTestId('metric-water')).toBeTruthy());
+    expect(screen.queryByTestId('metric-ndmi')).toBeNull();
+    expect(screen.getByTestId('alert-water-up').textContent).toContain('grew');
+    fireEvent.click(screen.getByTestId('metric-water'));
+    const chart = screen.getByTestId('trend-chart-water');
+    expect(chart.textContent).toContain('a lot');
+    expect(chart.textContent).toContain('9%');
+    expect(screen.getAllByTestId('trend-alert-dot')).toHaveLength(1);
+  });
+
   it('offers the moisture (NDMI) layer when the image has it', async () => {
     const withNdmi = {
       ...response,

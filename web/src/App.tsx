@@ -313,15 +313,18 @@ export default function App() {
                   <p className="hint">{t.trendEmpty}</p>
                 ) : (
                   <>
-                    {trend.points.some((p) => p.ndmiMedian != null) && (
+                    {trend.points.some((p) => p.ndmiMedian != null || p.waterShare != null) && (
                       <div className="tabs">
                         <button data-testid="metric-ndvi" className={metric === 'ndvi' ? 'on' : ''} onClick={() => setMetric('ndvi')}>{t.metricNdvi}</button>
-                        <button data-testid="metric-ndmi" className={metric === 'ndmi' ? 'on' : ''} onClick={() => setMetric('ndmi')}>{t.metricNdmi}</button>
+                        {trend.points.some((p) => p.ndmiMedian != null) &&
+                          <button data-testid="metric-ndmi" className={metric === 'ndmi' ? 'on' : ''} onClick={() => setMetric('ndmi')}>{t.metricNdmi}</button>}
+                        {trend.points.some((p) => p.waterShare != null) &&
+                          <button data-testid="metric-water" className={metric === 'water' ? 'on' : ''} onClick={() => setMetric('water')}>{t.metricWater}</button>}
                       </div>
                     )}
                     <TrendChart points={trend.points} alerts={trend.alerts} metric={metric}
                       labels={{ median: t.trendMedian, band: t.trendBand, low: t.trendLow, date: t.date, table: t.trendTable,
-                        moisture: t.trendMoisture, classes: t.classesY, wetness: t.wetness }} />
+                        moisture: t.trendMoisture, classes: t.classesY, wetness: t.wetness, water: t.trendWater, waterBands: t.waterBands }} />
                   </>
                 )}
                 <p className="hint">{t.trendSummary(trend.points.length, trend.scenesFound, trend.scenesSkippedForCloud)}</p>

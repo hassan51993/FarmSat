@@ -62,6 +62,33 @@ public class TrendTests
         Assert.Equal(0.16, a.Value!.Value, 3);
     }
 
+    private static TrendPoint Wet(int day, double water) =>
+        new(To.AddDays(day), $"S{day}", 0.7, 0.7, 0.6, 0.8, 0.5, 0.05, 1, 0, WaterShare: water);
+
+    [Theory]
+    [InlineData(0.01, 0.09, "water-up", "warning")]
+    [InlineData(0.20, 0.08, "water-down", "info")]
+    public void A_change_in_open_water_is_flagged(double before, double now, string kind, string severity)
+    {
+        var a = Assert.Single(TrendAlerts.Detect([Wet(-20, before), Wet(-10, before), Wet(0, now)], To));
+        Assert.Equal((kind, severity), (a.Kind, a.Severity));
+        Assert.Contains("الميه المكشوفة", a.MessageAr);
+        Assert.Empty(TrendAlerts.Detect([Wet(-10, 0.02), Wet(0, 0.04)], To));
+    }
+
+    [Fact]
+    public async Task Open_water_comes_along_in_the_trend()
+    {
+        var readers = new RangeReaderFactory(new HttpClient());
+        var pond = new FieldAnalyzer(new DemoImageSource(readers, To, pond: true), readers);
+        var t = await pond.TrendAsync(Pivot, new TrendOptions { Days = 60, To = To });
+        Assert.All(t.Points, p => Assert.InRange(p.WaterShare!.Value, 0.02, 0.10));
+        Assert.DoesNotContain(t.Alerts, a => a.Kind.StartsWith("water"));
+
+        var dry = await DemoAnalyzer().TrendAsync(Pivot, new TrendOptions { Days = 60, To = To, IncludeWater = false });
+        Assert.All(dry.Points, p => Assert.Null(p.WaterShare));
+    }
+
     [Fact]
     public async Task Reads_at_most_the_requested_dates_and_keeps_the_newest()
     {

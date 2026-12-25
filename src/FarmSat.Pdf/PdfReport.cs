@@ -31,18 +31,20 @@ public static class PdfReport
     private sealed record Words(
         string Title, string Field, string Area, string ImageDate, string Cloud, string NdviMean, string NdviMedian,
         string SaviMean, string NdmiMean, string Water, string Source, string Classes, string MapCaption, string LegendLow, string LegendHigh,
-        string Trend, string TrendCaption, string Moisture, string NoAlerts, string Alerts, string Generated, string Page);
+        string Trend, string TrendCaption, string Moisture, string WaterTrend, string NoAlerts, string Alerts, string Generated, string Page);
 
     private static readonly Words Ar = new("تقرير حالة الزرع", "الأرض", "المساحة", "تاريخ الصورة", "سحاب فوق الأرض",
         "متوسط NDVI", "وسيط NDVI", "متوسط SAVI", "رطوبة الزرع (NDMI)", "ميه مكشوفة (NDWI)", "المصدر", "توزيع الأرض", "الأرض ملونة حسب NDVI",
         "رمل", "زرع كثيف", "صحة الزرع على مدار الوقت", "متوسط NDVI لكل صورة واضحة، والمساحة الخضرا الفاتحة هي نص الأرض اللي في النص (80%)",
         "رطوبة الزرع (NDMI) على مدار الوقت",
+        "الميه المكشوفة (NDWI) على مدار الوقت",
         "مفيش تنبيهات.", "تنبيهات", "اتعمل بـ FarmSat", "صفحة");
 
     private static readonly Words En = new("Crop health report", "Field", "Area", "Image date", "Cloud over the field",
         "NDVI mean", "NDVI median", "SAVI mean", "Moisture (NDMI)", "Open water (NDWI)", "Source", "How the field splits", "The field coloured by NDVI",
         "sand", "dense crop", "Crop health over time", "Median NDVI for each clear image; the light band is the middle 80% of the field",
         "Crop moisture (NDMI) over time",
+        "Open water (NDWI) over time",
         "No health alerts.", "Alerts", "Made with FarmSat", "Page");
 
     public static byte[] Render(AnalysisResult r, TrendResult? trend = null, string lang = "ar")
@@ -400,6 +402,18 @@ public static class PdfReport
                     new SKColor(0x01, 0x66, 0x5e),
                     p => p.NdmiMedian is { } m ? (m, p.NdmiP10 ?? m, p.NdmiP90 ?? m) : null, ["ndmi-drop"]);
             }
+
+            // Open water only gets a chart when some image shows it; a flat zero line says nothing.
+            double maxWater = t.Points.Max(p => p.WaterShare ?? 0);
+            if (maxWater >= 0.01)
+            {
+                _y += 10;
+                Text(w.WaterTrend, 11, Ink, bold: true);
+                double top = Math.Max(0.2, Math.Ceiling(maxWater * 1.25 * 10) / 10);
+                Chart(t, rtl ? "نسبة الميه" : "% water", 0, top, [0.05], rtl ? ["قليلة", "كتير"] : ["little", "a lot"],
+                    new SKColor(0x21, 0x66, 0xac),
+                    p => p.WaterShare is { } s ? (s, s, s) : null, ["water-up", "water-down"], edgeFormat: "0%");
+            }
             Text(rtl
                 ? $"من {t.From:yyyy-MM-dd} لـ {t.To:yyyy-MM-dd}: {t.Points.Count} صورة واضحة من {t.ScenesFound} تاريخ."
                 : $"{t.From:yyyy-MM-dd} to {t.To:yyyy-MM-dd}: {t.Points.Count} clear images of {t.ScenesFound} dates.", 8, Muted);
@@ -407,7 +421,7 @@ public static class PdfReport
 
         /// <summary>One index over time: the median line, the middle-80% band, band names in the right margin.</summary>
         private void Chart(TrendResult t, string title, double min, double max, double[] edges, string[] bandNames, SKColor color,
-            Func<TrendPoint, (double Mid, double Lo, double Hi)?> get, string[] alertKinds)
+            Func<TrendPoint, (double Mid, double Lo, double Hi)?> get, string[] alertKinds, string edgeFormat = "0.00")
         {
             var pts = t.Points.Select(p => (p, v: get(p))).Where(x => x.v is not null).Select(x => (x.p, v: x.v!.Value)).ToList();
             if (pts.Count == 0) return;
@@ -425,7 +439,7 @@ public static class PdfReport
             foreach (var e in edges)
             {
                 c.DrawLine(left, Y(e), right, Y(e), grid);
-                text.Draw(c, e.ToString("0.00", CultureInfo.InvariantCulture), left - 4, Y(e) + 3, 7, Muted, alignRight: true, rtl: false);
+                text.Draw(c, e.ToString(edgeFormat, CultureInfo.InvariantCulture), left - 4, Y(e) + 3, 7, Muted, alignRight: true, rtl: false);
             }
             c.DrawLine(left, bottom, right, bottom, axis);
             double[] bounds = [min, .. edges, max];

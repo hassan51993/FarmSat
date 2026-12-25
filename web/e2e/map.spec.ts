@@ -30,6 +30,8 @@ test('coordinates in, health overlay on the map', async ({ page }) => {
   await expect(page.getByTestId('alert-low-area-up')).toBeVisible();
   await page.getByTestId('metric-ndmi').click();
   await expect(page.getByTestId('trend-chart-ndmi')).toBeVisible();
+  await page.getByTestId('metric-water').click();
+  await expect(page.getByTestId('trend-chart-water')).toBeVisible();
   await page.getByTestId('metric-ndvi').click();
 
   // Two dates side by side: three months ago the demo crop was young, so most of the field is greener now.
