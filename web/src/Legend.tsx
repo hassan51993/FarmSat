@@ -10,7 +10,7 @@ export default function Legend({ legend, low, high }: { legend: Report['legend']
       <div className="legend-bar" style={{ background: `linear-gradient(to right, ${gradient})` }} />
       <div className="legend-labels">
         <span>{min.toFixed(1)} · {low}</span>
-        <span>{mid.toFixed(1)}</span>
+        <span>{Number(mid.toFixed(2))}</span>
         <span>{max.toFixed(1)} · {high}</span>
       </div>
     </div>
