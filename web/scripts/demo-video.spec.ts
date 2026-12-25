@@ -1,16 +1,25 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 // A full walk-through video of FarmSat on REAL, public data: centre pivots on the Cairo–Alexandria desert road, Egypt.
 // Nobody's private land. Run from the "demo-video" workflow, or locally with: npm run build && npm run demo-video
-// The waits for satellite data are written to demo-waits.json, so the video can be cut down to the parts that move.
+// The waits for satellite data go to demo-waits.json, so the video can be cut down to the parts that move, and the
+// time of every caption goes to demo-captions.json, so a narration can be laid on it.
+//
+// DEMO_REPLAY=<folder> serves map tiles (tiles/z/x/y.png) and the radar, weather and place answers (api/*.json)
+// recorded earlier from the real services, for a machine that cannot reach them. Missing tiles are listed in
+// tiles-needed.txt.
 
-const CLUSTER = { latlon: '30.4016, 30.3978', radius: '1300' };
+const PIVOT = { latitude: 30.4071, longitude: 30.3908 };
 const OUT = 'demo-video-out';
+const REPLAY = process.env.DEMO_REPLAY;
 const WAITS: [number, number][] = [];
+const CAPTIONS: { id: string; t: number }[] = [];
 let t0 = 0;
 const now = () => (Date.now() - t0) / 1000;
+
+test.use({ geolocation: PIVOT, permissions: ['geolocation'], acceptDownloads: true });
 
 async function overlays(page: Page) {
   await page.evaluate(() => {
@@ -33,7 +42,9 @@ async function overlays(page: Page) {
   });
 }
 
-async function caption(page: Page, en: string, ar = '') {
+/** Shows a caption and notes when it came, by id, for the narration. */
+async function caption(page: Page, id: string, en: string, ar = '') {
+  if (id) CAPTIONS.push({ id, t: now() });
   await page.evaluate(([e, a]) => {
     const b = document.getElementById('demo-caption')!;
     if (!e) { b.style.opacity = '0'; return; }
@@ -44,7 +55,8 @@ async function caption(page: Page, en: string, ar = '') {
 }
 
 /** A full-screen card (title, PDF page) over the app. */
-async function card(page: Page, html: string, ms: number) {
+async function card(page: Page, id: string, html: string, ms: number) {
+  if (id) CAPTIONS.push({ id, t: now() });
   await page.evaluate((h) => {
     const d = document.createElement('div');
     d.id = 'demo-card';
@@ -97,174 +109,221 @@ async function scrollPanel(page: Page, el: Locator) {
   await page.waitForTimeout(1200);
 }
 
-test.beforeEach(async ({ page }) => page.addInitScript(() => localStorage.setItem('farmsat.view', 'expert')));
+async function download(page: Page, button: Locator, path: string) {
+  await moveTo(page, button);
+  const a = now();
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 300_000 }), button.click()]);
+  await d.saveAs(path);
+  WAITS.push([a, now()]);
+}
 
-test('FarmSat full demo video', async ({ page }) => {
+async function replay(page: Page) {
+  if (!REPLAY) return;
+  const api = (name: string) => `${REPLAY}/api/${name}.json`;
+  await page.route('https://tile.openstreetmap.org/**', (r) => {
+    const m = /\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(r.request().url());
+    const file = m && `${REPLAY}/tiles/${m[1]}/${m[2]}/${m[3]}.png`;
+    if (file && existsSync(file)) return r.fulfill({ contentType: 'image/png', body: readFileSync(file) });
+    if (m) appendFileSync(`${OUT}/tiles-needed.txt`, `${m[1]}/${m[2]}/${m[3]}\n`);
+    return r.fulfill({ status: 404, body: '' });
+  });
+  for (const name of ['radar', 'weather', 'places']) {
+    if (!existsSync(api(name))) continue;
+    await page.route(`**/api/${name}**`, (r) => r.fulfill({ contentType: 'application/json', body: readFileSync(api(name), 'utf8') }));
+  }
+}
+
+test('FarmSat full demo video', async ({ page, context }) => {
   t0 = Date.now();
   mkdirSync(OUT, { recursive: true });
-  // Locally the radar host may be out of reach: REPLAY_RADAR replays a saved, real response.
-  if (process.env.REPLAY_RADAR) {
-    const body = readFileSync(process.env.REPLAY_RADAR, 'utf8');
-    await page.route('**/api/radar', (r) => r.fulfill({ contentType: 'application/json', body }));
-  }
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('demo-started')) {
+      localStorage.clear();
+      localStorage.setItem('farmsat.view', 'simple');
+      localStorage.setItem('farmsat.lang', 'ar');
+      sessionStorage.setItem('demo-started', '1');
+    }
+  });
+  await replay(page);
 
-  // Start zoomed in on one public pivot, so a drawn shape is field-sized.
-  await page.goto('/?lang=en#16/30.4071/30.3908');
+  await page.goto('/#6/27.5/30.8');
   await overlays(page);
   await page.waitForTimeout(1500);
-  await card(page,
+  await card(page, 'intro',
     `<div style="text-align:center">
        <div style="font-size:64px;font-weight:700;letter-spacing:1px">FarmSat</div>
        <div style="font-size:26px;margin-top:10px">Free satellite crop health for any field</div>
-       <div style="font-size:24px;margin-top:8px;font-family:'Noto Sans Arabic',sans-serif" dir="rtl">صحة الزرع من القمر الصناعي ببلاش لأي أرض</div>
+       <div style="font-size:24px;margin-top:8px;font-family:'Noto Sans Arabic',sans-serif" dir="rtl">صحة المحصول من الأقمار الصناعية مجانًا لأي أرض</div>
        <div style="font-size:18px;margin-top:26px;opacity:.8">Real Sentinel-2 and Sentinel-1 data · public fields on the Cairo–Alexandria desert road</div>
-     </div>`, 4500);
+     </div>`, 5000);
 
-  // 1. Draw a field and see NDVI.
-  await caption(page, '1 · Draw your field on the map', 'ارسم أرضك على الخريطة');
-  await click(page, page.getByRole('button', { name: 'Draw on the map' }));
-  await click(page, page.getByTestId('draw'), 600);
-  const map = page.getByTestId('map');
-  const mb = (await map.boundingBox())!;
-  const cx = mb.x + mb.width / 2, cy = mb.y + mb.height / 2, R = 122;
-  const pts: [number, number][] = [];
-  for (let i = 0; i < 10; i++) pts.push([cx + R * Math.cos((i * Math.PI) / 5), cy + R * Math.sin((i * Math.PI) / 5)]);
-  for (const [x, y] of [...pts, pts[0]]) {
-    await page.mouse.move(x, y, { steps: 8 });
-    await page.mouse.click(x, y);
-    await page.waitForTimeout(180);
-  }
-  await page.waitForTimeout(800);
-  await caption(page, 'Analyze: the latest clear Sentinel-2 image, free from ESA', 'تحليل: أحدث صورة صافية من Sentinel-2');
+  // ---- The simple view, for land owners, in Arabic ----
+  await caption(page, 'place', '1 · Find your village by name', 'دوّر على قريتك بالاسم');
+  await type(page, page.getByTestId('place-q'), 'وادي النطرون');
+  await click(page, page.getByTestId('place-go'), 1200);
+  await click(page, page.getByTestId('place-list').getByRole('button').first(), 2500);
+
+  await caption(page, 'gps', '2 · Standing in the field? One tap finds it', 'واقف في الأرض؟ بضغطة نعرف مكانك');
+  await click(page, page.getByTestId('gps'), 1500);
+  await type(page, page.getByTestId('radius'), '280');
+  await caption(page, 'analyze', 'Analyze: the latest clear image from Sentinel-2', 'تحليل: أحدث صورة صافية من القمر الصناعي');
   await click(page, page.getByTestId('analyze'), 200);
-  await waitFor(page.locator('img.farmsat-overlay'));
-  await page.waitForTimeout(1500);
-  await caption(page, 'NDVI: green is healthy crop, red is weak or bare', 'NDVI: الأخضر زرع سليم، والأحمر ضعيف أو أرض فاضية');
-  await moveTo(page, page.getByTestId('summary'));
+  await waitFor(page.getByTestId('verdict'));
+  await page.waitForTimeout(1200);
+
+  await caption(page, 'verdict', '3 · A clear light, and what to do this week', 'إشارة واضحة، وتعمل إيه الأسبوع ده');
+  await moveTo(page, page.getByTestId('verdict-title'));
+  await page.waitForTimeout(2000);
+  await moveTo(page, page.getByTestId('todo'));
   await page.waitForTimeout(2500);
 
-  // 2. The layers.
-  await caption(page, '2 · Five layers from the same image', '٥ طبقات من نفس الصورة');
-  for (const [key, en, ar] of [
-    ['trueColor', 'True colour, as the satellite sees it', 'الصورة الطبيعية'],
-    ['savi', 'SAVI: NDVI corrected for bright sandy soil', 'SAVI: مناسب للأرض الرملية'],
-    ['ndmi', 'NDMI: moisture in the leaves', 'NDMI: رطوبة الورق'],
-    ['ndwi', 'NDWI: open water', 'NDWI: المية المكشوفة'],
-    ['ndvi', 'Back to NDVI, with the opacity slider', 'نرجع لـ NDVI، ونغيّر الشفافية'],
+  await caption(page, 'tap', '4 · Tap any spot to hear what it is', 'دوس على أي حتة تعرف حالها');
+  const ov = (await page.locator('img.farmsat-overlay').boundingBox())!;
+  for (const [fx, fy] of [[0.25, 0.72], [0.68, 0.32]]) {
+    await page.mouse.move(ov.x + ov.width * fx, ov.y + ov.height * fy, { steps: 14 });
+    await page.mouse.click(ov.x + ov.width * fx, ov.y + ov.height * fy);
+    await page.waitForTimeout(2600);
+  }
+  await page.keyboard.press('Escape');
+
+  await caption(page, 'weather', '5 · The weather this week, and the water it draws', 'الجو الأسبوع ده، وكمية المية اللي بيسحبها');
+  await waitFor(page.getByTestId('weather'), 60_000);
+  await scrollPanel(page, page.getByTestId('weather'));
+  await page.waitForTimeout(3500);
+
+  await caption(page, 'zones', '6 · The weak, middle and strong parts', 'الحتت الضعيفة والمتوسطة والقوية');
+  await click(page, page.getByTestId('zones-toggle'), 1200);
+  await scrollPanel(page, page.getByTestId('zones'));
+  await page.waitForTimeout(3500);
+  await click(page, page.getByTestId('zones-toggle'), 800);
+
+  await caption(page, 'save', '7 · Save the field; next time see what changed', 'احفظ أرضك، والمرة الجاية تعرف إيه اللي اتغيّر');
+  await type(page, page.getByTestId('save-name'), 'الدايرة البحرية');
+  await click(page, page.getByTestId('save-field'), 1500);
+  await page.locator('.panel').evaluate((el) => el.scrollTo({ top: 0, behavior: 'smooth' }));
+  await page.waitForTimeout(1200);
+  await click(page, page.getByTestId('my-fields').getByRole('button').first(), 200);
+  await waitFor(page.getByTestId('since'));
+  await scrollPanel(page, page.getByTestId('verdict'));
+  await page.waitForTimeout(3000);
+
+  await caption(page, 'pdf', '8 · A report in Arabic, ready to print', 'تقرير بالعربي جاهز للطباعة');
+  const pdfPath = `${OUT}/report-ar.pdf`;
+  await download(page, page.getByTestId('pdf'), pdfPath);
+  try {
+    execFileSync('pdftoppm', ['-png', '-r', '70', '-f', '1', '-l', '2', pdfPath, `${OUT}/report-ar`]);
+  } catch (e) {
+    console.warn('WARNING: pdftoppm missing, the PDF pages are left out of this run:', (e as Error).message);
+  }
+  await caption(page, '', '');
+  readdirSync(OUT).filter((f) => /^report-ar.*\.png$/.test(f)).sort().forEach((p, i) => CAPTIONS.push({ id: `pdf-page-${i + 1}`, t: -1 }));
+  let pageNo = 0;
+  for (const p of readdirSync(OUT).filter((f) => /^report-ar.*\.png$/.test(f)).sort()) {
+    const src = 'data:image/png;base64,' + readFileSync(`${OUT}/${p}`).toString('base64');
+    CAPTIONS.find((c) => c.id === `pdf-page-${++pageNo}`)!.t = now();
+    await card(page, '', `<img src="${src}" style="height:94vh;box-shadow:0 6px 30px rgba(0,0,0,.6);background:#fff">`, 4500);
+  }
+
+  // ---- The expert view, in English ----
+  await caption(page, 'expert', '9 · Expert view: every index, in English or Arabic', 'وضع الخبراء: كل المؤشرات');
+  await page.locator('.panel').evaluate((el) => el.scrollTo({ top: 0, behavior: 'smooth' }));
+  await click(page, page.getByTestId('lang'), 900);
+  await click(page, page.getByTestId('view'), 1500);
+  await scrollPanel(page, page.getByTestId('summary'));
+  for (const [key, id, en, ar] of [
+    ['trueColor', 'l-tc', 'True colour, as the satellite sees it', 'الصورة الطبيعية'],
+    ['savi', 'l-savi', 'SAVI: NDVI corrected for bright sandy soil', 'SAVI: للأرض الرملية'],
+    ['ndmi', 'l-ndmi', 'NDMI: moisture in the leaves', 'NDMI: رطوبة الأوراق'],
+    ['ndwi', 'l-ndwi', 'NDWI: open water', 'NDWI: المياه المكشوفة'],
+    ['ndvi', 'l-ndvi', 'NDVI, with the opacity slider', 'NDVI مع الشفافية'],
   ] as const) {
-    await caption(page, en, ar);
+    await caption(page, id, en, ar);
     await click(page, page.getByTestId(`layer-${key}`), 1800);
   }
   const slider = page.getByTestId('opacity');
   await moveTo(page, slider);
   for (const o of ['0.4', '0.2', '0.6', '0.9']) {
     await slider.fill(o);
-    await page.waitForTimeout(450);
+    await page.waitForTimeout(400);
   }
-  await page.waitForTimeout(800);
 
-  // 3. Coordinates instead: a whole cluster of pivots.
-  await caption(page, '3 · Or type coordinates and a radius', 'أو اكتب الإحداثيات ونص القطر');
-  await click(page, page.getByRole('button', { name: 'Coordinates' }));
-  await type(page, page.getByTestId('latlon'), CLUSTER.latlon);
-  await type(page, page.getByTestId('radius'), CLUSTER.radius);
-  await click(page, page.getByTestId('analyze'), 200);
-  await waitFor(page.locator('img.farmsat-overlay'));
-  await caption(page, 'A whole cluster of centre pivots at once', 'مجموعة دواير ري محوري مرة واحدة');
-  await page.waitForTimeout(3500);
-
-  // 4. Six months on one pivot: trend and alerts.
-  await caption(page, '4 · Six months of one pivot: trend and alerts', '٤ · ست شهور على دايرة واحدة: المنحنى والتنبيهات');
-  await click(page, page.getByTestId('sample'));
-  await click(page, page.getByTestId('analyze'), 200);
-  await waitFor(page.locator('img.farmsat-overlay'));
-  await page.waitForTimeout(1200);
+  await caption(page, 'trend', '10 · Six months: trend and alerts', 'ستة أشهر: المنحنى والتنبيهات');
   await click(page, page.getByTestId('trend'), 200);
   await waitFor(page.getByTestId('trend-chart-ndvi'), 400_000);
   await scrollPanel(page, page.getByTestId('trend-result'));
-  await caption(page, 'NDVI over time: bare in autumn, planted in December', 'NDVI مع الوقت: فاضية في الخريف واتزرعت في ديسمبر');
-  await page.waitForTimeout(3500);
-  if (await page.locator('[data-testid^="alert-"]').count()) {
-    await caption(page, 'Alerts flag sudden drops, dry spells and new water', 'التنبيهات بتنبّه لأي نزول مفاجئ أو عطش أو مية جديدة');
-  } else {
-    await caption(page, 'No alerts here. They would flag sudden drops, dry spells or new water',
-      'مفيش تنبيهات هنا. لو فيه نزول مفاجئ أو عطش أو مية جديدة هيظهر تنبيه');
-  }
+  await caption(page, 'trend-ndvi', 'Bare in autumn, planted in December', 'خالية في الخريف، وزُرعت في ديسمبر');
   await page.waitForTimeout(3000);
-  await caption(page, 'Leaf moisture over the same months', 'رطوبة الورق في نفس الشهور');
+  await caption(page, 'trend-ndmi', 'Leaf moisture over the same months', 'رطوبة الأوراق في الأشهر نفسها');
   await click(page, page.getByTestId('metric-ndmi'), 2500);
-  if (await page.getByTestId('metric-water').isVisible()) {
-    await caption(page, 'And open water', 'والمية المكشوفة');
-    await click(page, page.getByTestId('metric-water'), 2200);
-  }
   await click(page, page.getByTestId('metric-ndvi'), 600);
 
-  // 5. Two dates side by side.
-  await caption(page, '5 · Compare two dates', '٥ · قارن بين تاريخين');
+  await caption(page, 'compare', '11 · Compare two dates', 'قارن بين تاريخين');
   await scrollPanel(page, page.getByTestId('compare-before-date'));
   await click(page, page.getByTestId('compare'), 200);
   await waitFor(page.getByTestId('compare-result'));
   await scrollPanel(page, page.getByTestId('compare-result'));
-  await caption(page, 'Blue got greener, red got weaker, between the two images', 'الأزرق بقى أخضر أكتر، والأحمر ضعف، بين الصورتين');
-  await page.waitForTimeout(4000);
+  await caption(page, 'compare-result', 'Blue got greener, red got weaker', 'الأزرق ازداد خضرة، والأحمر ضعف');
+  await page.waitForTimeout(3500);
 
-  // 6. Experimental radar.
-  await caption(page, '6 · Experimental: Sentinel-1 radar sees through cloud', '٦ · تجريبي: رادار Sentinel-1 بيشوف من خلال السحاب');
+  await caption(page, 'radar', '12 · Experimental: Sentinel-1 radar sees through cloud', 'تجريبي: رادار يرى عبر السحب');
   await scrollPanel(page, page.getByTestId('radar-section'));
   await click(page, page.getByTestId('radar'), 200);
   await waitFor(page.getByTestId('radar-result'));
   await scrollPanel(page, page.getByTestId('radar-section'));
-  await caption(page, 'Radar VH over 90 days, free from Planetary Computer, no account', 'قراءة VH في ٩٠ يوم، ببلاش ومن غير حساب');
-  await page.waitForTimeout(4500);
+  await page.waitForTimeout(4000);
 
-  // 7. Arabic, and the Arabic PDF report.
-  await caption(page, '7 · One click to Arabic', '٧ · بضغطة واحدة يبقى عربي');
-  await click(page, page.getByTestId('lang'), 1200);
+  await caption(page, 'draw', '13 · Or draw the field by hand', 'أو ارسم الأرض بيدك');
   await page.locator('.panel').evaluate((el) => el.scrollTo({ top: 0, behavior: 'smooth' }));
-  await page.waitForTimeout(2500);
-  await caption(page, 'A PDF report in Arabic, ready to print or send', 'تقرير PDF بالعربي، جاهز للطباعة أو الإرسال');
-  const pdfButton = page.getByTestId('pdf');
-  await moveTo(page, pdfButton);
-  const a = now();
-  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 300_000 }), pdfButton.click()]);
-  const pdfPath = `${OUT}/report-ar.pdf`;
-  await download.saveAs(pdfPath);
-  WAITS.push([a, now()]);
-  try {
-    execFileSync('pdftoppm', ['-png', '-r', '70', '-f', '1', '-l', '2', pdfPath, `${OUT}/report-ar`]);
-  } catch (e) {
-    console.warn('WARNING: pdftoppm missing, the PDF pages are left out of this run:', (e as Error).message);
+  await click(page, page.getByRole('button', { name: 'Draw on the map' }));
+  await click(page, page.getByTestId('draw'), 600);
+  const mb = (await page.getByTestId('map').boundingBox())!;
+  const cx = mb.x + mb.width / 2, cy = mb.y + mb.height / 2, R = 110;
+  const pts: [number, number][] = [];
+  for (let i = 0; i < 10; i++) pts.push([cx + R * Math.cos((i * Math.PI) / 5), cy + R * Math.sin((i * Math.PI) / 5)]);
+  for (const [x, y] of [...pts, pts[0]]) {
+    await page.mouse.move(x, y, { steps: 8 });
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(160);
   }
-  const pages = readdirSync(OUT).filter((f) => /^report-ar.*\.png$/.test(f)).sort();
-  await caption(page, '');
-  for (const p of pages) {
-    const src = 'data:image/png;base64,' + readFileSync(`${OUT}/${p}`).toString('base64');
-    await card(page, `<img src="${src}" style="height:94vh;box-shadow:0 6px 30px rgba(0,0,0,.6);background:#fff">`, 4200);
-  }
-  await click(page, page.getByTestId('lang'), 800);
+  await click(page, page.getByTestId('analyze'), 200);
+  await waitFor(page.locator('img.farmsat-overlay'));
+  await page.waitForTimeout(2000);
 
-  // 8. Several fields from one file.
-  await caption(page, '8 · Many fields from one GeoJSON or KML file', '٨ · أراضي كتير من ملف واحد');
-  await page.locator('.panel').evaluate((el) => el.scrollTo({ top: 0, behavior: 'smooth' }));
+  await caption(page, 'fields', '14 · Many fields from one GeoJSON or KML file', 'حقول كثيرة من ملف واحد');
   await click(page, page.getByTestId('tab-fields'));
   await click(page, page.getByTestId('fields-sample'));
   await click(page, page.getByTestId('fields-analyze'), 200);
   await waitFor(page.getByTestId('fields-result'), 400_000);
-  await expect(page.locator('img.farmsat-overlay')).toHaveCount(7);
   await scrollPanel(page, page.getByTestId('fields-result'));
-  await caption(page, 'Ranked: the weakest field comes first', 'مترتبة: الأضعف الأول');
-  await page.waitForTimeout(3000);
+  await caption(page, 'fields-ranked', 'Ranked: the weakest field comes first', 'مرتبة: الأضعف أولًا');
+  await page.waitForTimeout(2500);
   await click(page, page.getByTestId('fields-row-1'), 2500);
-  await click(page, page.getByTestId('fields-row-4'), 2500);
 
-  await caption(page, '');
-  await card(page,
+  await caption(page, 'export', '15 · One zip with every file: GeoTIFF, CSV, pictures', 'ملف واحد فيه كل شيء');
+  await page.locator('.panel').evaluate((el) => el.scrollTo({ top: 0, behavior: 'smooth' }));
+  await click(page, page.getByRole('button', { name: 'Coordinates' }));
+  await click(page, page.getByTestId('sample'), 300);
+  await click(page, page.getByTestId('analyze'), 200);
+  await waitFor(page.getByTestId('export'));
+  await download(page, page.getByTestId('export'), `${OUT}/export.zip`);
+  await page.waitForTimeout(1500);
+
+  await caption(page, 'phone', '16 · On the phone like an app, and it opens without internet', 'على الهاتف كتطبيق، ويفتح بلا إنترنت');
+  await page.locator('.panel').evaluate((el) => el.scrollTo({ top: 0, behavior: 'smooth' }));
+  await context.setOffline(true);
+  await page.waitForTimeout(3500);
+  await context.setOffline(false);
+  await page.waitForTimeout(800);
+
+  await caption(page, '', '');
+  await card(page, 'outro',
     `<div style="text-align:center">
        <div style="font-size:56px;font-weight:700">FarmSat</div>
        <div style="font-size:24px;margin-top:12px">Open source · .NET + React · free data, no account</div>
        <div style="font-size:26px;margin-top:22px" dir="ltr">github.com/hassan51993/FarmSat</div>
-       <div style="font-size:16px;margin-top:22px;opacity:.75">Work in progress. NDVI is an indicator, not a diagnosis.</div>
-     </div>`, 4500);
+       <div style="font-size:16px;margin-top:22px;opacity:.75">Work in progress. A hint from satellite images, not an agronomist's advice.</div>
+     </div>`, 5000);
 
   writeFileSync(`${OUT}/demo-waits.json`, JSON.stringify(WAITS));
+  writeFileSync(`${OUT}/demo-captions.json`, JSON.stringify(CAPTIONS));
 });

@@ -1,0 +1,55 @@
+# By hand only: fetches, once, the real answers a demo recording needs, for a machine that cannot reach these
+# services: the map tiles listed in web/scripts/demo-tiles.txt (OpenStreetMap, slowly, with a clear user agent)
+# and FarmSat's own radar, weather and place answers for the public sample pivot. No video and no private data:
+# a one-day artifact, also printed to the log as base64 between DEMO-ASSETS-BEGIN and DEMO-ASSETS-END.
+name: demo-assets
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: demo-assets
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Map tiles, about two a second
+        run: |
+          mkdir -p replay/tiles replay/api
+          while read -r t; do
+            [ -z "$t" ] && continue
+            mkdir -p "replay/tiles/$(dirname "$t")"
+            curl -sf -A "FarmSat demo recording (github.com/hassan51993/FarmSat)" -o "replay/tiles/$t.png" "https://tile.openstreetmap.org/$t.png" || echo "missed $t"
+            sleep 0.5
+          done < web/scripts/demo-tiles.txt
+          find replay/tiles -name '*.png' | wc -l
+      - name: Radar, weather and place answers from FarmSat's own API
+        run: |
+          ASPNETCORE_URLS=http://127.0.0.1:5190 dotnet run --project src/FarmSat.Api -c Release --no-launch-profile > api.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5190/api/health > /dev/null && break; sleep 3; done
+          body='{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"days":90}'
+          curl -sf -X POST -H 'content-type: application/json' -d "$body" http://127.0.0.1:5190/api/radar -o replay/api/radar.json
+          curl -sf -X POST -H 'content-type: application/json' -d "$body" http://127.0.0.1:5190/api/weather -o replay/api/weather.json
+          curl -sf "http://127.0.0.1:5190/api/places?q=%D9%88%D8%A7%D8%AF%D9%8A%20%D8%A7%D9%84%D9%86%D8%B7%D8%B1%D9%88%D9%86&lang=ar" -o replay/api/places.json
+          ls -la replay/api
+          head -c 400 replay/api/places.json; echo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-assets
+          path: replay/
+          retention-days: 1
+      - name: Print the answers as text
+        run: |
+          echo "DEMO-ASSETS-BEGIN"
+          tar czf - replay | base64 -w 2000
+          echo "DEMO-ASSETS-END"

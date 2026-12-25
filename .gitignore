@@ -21,3 +21,4 @@ private/
 .env.*
 appsettings.*.local.json
 web/demo-video-out/
+web/phone-shots-out/
