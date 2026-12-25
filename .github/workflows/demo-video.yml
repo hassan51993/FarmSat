@@ -1,0 +1,54 @@
+# By hand only: records the full demo video (MP4, no sound) on real, public Sentinel-2 and Sentinel-1 data.
+# Free standard runner. Nothing is committed: the MP4 is kept as a one-day artifact, and also printed to the
+# log as base64 between DEMO-MP4-BEGIN and DEMO-MP4-END, for places that cannot download artifacts.
+name: demo-video
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: demo-video
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg poppler-utils fonts-noto-core > /dev/null
+      - run: npm ci && npm run build && npx playwright install --with-deps chromium
+        working-directory: web
+      - run: npm run demo-video
+        working-directory: web
+        env:
+          CI: 'true'
+      - name: Cut the waits for data, and encode an MP4 that plays on phones
+        working-directory: web/demo-video-out
+        run: |
+          python3 ../../.github/scripts/cut_demo.py "$(find raw -name '*.webm' | head -1)" demo-waits.json farmsat-demo-full.mp4
+          ls -la farmsat-demo-full.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: farmsat-demo-full
+          path: web/demo-video-out/farmsat-demo-full.mp4
+          retention-days: 1
+      - name: Print the MP4 as text
+        working-directory: web/demo-video-out
+        run: |
+          echo "DEMO-MP4-BEGIN"
+          base64 -w 2000 farmsat-demo-full.mp4
+          echo "DEMO-MP4-END"

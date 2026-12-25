@@ -20,3 +20,4 @@ private/
 .env
 .env.*
 appsettings.*.local.json
+web/demo-video-out/

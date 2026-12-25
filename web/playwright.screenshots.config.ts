@@ -5,6 +5,7 @@ import { defineConfig } from '@playwright/test';
 // run it from the "screenshots" workflow, or locally with: npm run build && npm run screenshots
 export default defineConfig({
   testDir: './scripts',
+  testMatch: 'screenshots.spec.ts',
   timeout: 300_000,
   use: { baseURL: 'http://127.0.0.1:5181', viewport: { width: 1280, height: 760 }, locale: 'en-US', deviceScaleFactor: 1 },
   webServer: {

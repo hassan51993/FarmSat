@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "e2e": "playwright test",
-    "screenshots": "playwright test -c playwright.screenshots.config.ts"
+    "screenshots": "playwright test -c playwright.screenshots.config.ts",
+    "demo-video": "playwright test -c playwright.video.config.ts"
   },
   "dependencies": {
     "@geoman-io/leaflet-geoman-free": "^2.20.9",
