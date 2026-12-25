@@ -45,6 +45,7 @@ public static class ReportWriter
         classes = r.Classes.Select(c => new { c.Key, c.LabelAr, c.LabelEn, share = Math.Round(c.Share, 3), c.Color }),
         summary = r.Summary,
         plain = PlainVerdictBuilder.Build(r, DateOnly.FromDateTime(DateTime.UtcNow)),
+        zones = ZonesJson(ManagementZones.Build(r)),
         imageBounds = new { west = r.ImageBounds.MinLon, south = r.ImageBounds.MinLat, east = r.ImageBounds.MaxLon, north = r.ImageBounds.MaxLat },
         image = new { width = r.ImageWidth, height = r.ImageHeight },
         warnings = r.Warnings,
@@ -52,6 +53,16 @@ public static class ReportWriter
         legend = ColorRamp.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
         moistureLegend = ColorRamp.Moisture.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
         waterLegend = ColorRamp.Water.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
+    };
+
+    public static object ZonesJson(ZonesResult z) => new
+    {
+        uniform = z.Uniform,
+        lowThreshold = z.LowThreshold,
+        highThreshold = z.HighThreshold,
+        zones = z.Zones,
+        linesAr = z.LinesAr,
+        linesEn = z.LinesEn,
     };
 
     public static string AttributionFor(TrendResult t) => t.Source == "demo"
@@ -201,6 +212,9 @@ public static class ReportWriter
         if (r.NdmiPng is not null) File.WriteAllBytes(Path.Combine(folder, "ndmi.png"), r.NdmiPng);
         if (r.NdwiPng is not null) File.WriteAllBytes(Path.Combine(folder, "ndwi.png"), r.NdwiPng);
         File.WriteAllBytes(Path.Combine(folder, "ndvi.tif"), NdviGeoTiff(r));
+        var zones = ManagementZones.Build(r);
+        File.WriteAllBytes(Path.Combine(folder, "zones.png"), zones.Png);
+        File.WriteAllBytes(Path.Combine(folder, "zones.tif"), ZonesGeoTiff(r, zones));
         File.WriteAllText(Path.Combine(folder, "report.json"), JsonSerializer.Serialize(ToJsonModel(r), Json));
         File.WriteAllText(Path.Combine(folder, "report.md"), Markdown(r));
         File.WriteAllText(Path.Combine(folder, "report.html"), Html(r));
@@ -218,6 +232,17 @@ public static class ReportWriter
             float v = r.NdviGrid[i];
             data[i] = float.IsNaN(v) ? (ushort)0 : (ushort)Math.Clamp(Math.Round((v + 1) * 10000), 1, 20000);
         }
+        double pixel = (r.ImageBounds.MaxLon - r.ImageBounds.MinLon) / r.ImageWidth * Math.PI / 180 * R;
+        double originX = r.ImageBounds.MinLon * Math.PI / 180 * R;
+        double originY = OutputGrid.MercY(r.ImageBounds.MaxLat) * R;
+        return CogWriter.Write(data, r.ImageWidth, r.ImageHeight, 1, 16, originX, originY, pixel, 3857);
+    }
+
+    /// <summary>The management zones as a GeoTIFF in Web Mercator (EPSG:3857), UInt16: 0 no data, 1 weak, 2 middle, 3 strong.</summary>
+    public static byte[] ZonesGeoTiff(AnalysisResult r, ZonesResult z)
+    {
+        const double R = 6378137.0;
+        var data = z.Ids.Select(b => (ushort)b).ToArray();
         double pixel = (r.ImageBounds.MaxLon - r.ImageBounds.MinLon) / r.ImageWidth * Math.PI / 180 * R;
         double originX = r.ImageBounds.MinLon * Math.PI / 180 * R;
         double originY = OutputGrid.MercY(r.ImageBounds.MaxLat) * R;

@@ -23,7 +23,7 @@ public static class PlainVerdictBuilder
     public const string NoteEn = "This is a hint from satellite images, not an agronomist's advice. If something worries you, go and look at the field.";
 
     // Egyptian directions: north is "بحري" and south is "قبلي".
-    private static readonly (string Ar, string En)[,] Spots =
+    internal static readonly (string Ar, string En)[,] Spots =
     {
         { ("الركن البحري الغربي", "north-west corner"), ("الناحية البحري", "north side"), ("الركن البحري الشرقي", "north-east corner") },
         { ("الناحية الغربية", "west side"), ("نص الأرض", "middle"), ("الناحية الشرقية", "east side") },

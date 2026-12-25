@@ -45,6 +45,8 @@ public class ApiTests : IClassFixture<ApiTests.DemoApi>
         Assert.Contains(plain.GetProperty("light").GetString(), new[] { "green", "yellow", "red", "grey" });
         Assert.NotEmpty(plain.GetProperty("doAr").EnumerateArray());
         Assert.Contains("مهندس زراعي", plain.GetProperty("noteAr").GetString());
+        Assert.Equal(3, report.GetProperty("zones").GetProperty("zones").GetArrayLength());
+        Assert.StartsWith("data:image/png;base64,", json.GetProperty("images").GetProperty("zones").GetString());
         var cells = json.GetProperty("cells");
         Assert.Equal(cells.GetProperty("width").GetInt32() * cells.GetProperty("height").GetInt32(), cells.GetProperty("cells").GetString()!.Length);
     }

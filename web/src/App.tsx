@@ -9,6 +9,7 @@ import SimpleResult, { type SinceLast } from './SimpleResult';
 import { fieldOf, loadFields, newId, sameField, storeFields, type SavedField } from './savedFields';
 import { analyze, compare as fetchCompare, downloadReport, trend as fetchTrend, weather as fetchWeather } from './api';
 import WeatherCard from './WeatherCard';
+import ZonesCard from './ZonesCard';
 import { cellAt, num, parseLatLon, pct, sinceLast } from './format';
 import { dictionaries, initialLang, initialView, saveLang, saveView, type Lang, type View } from './i18n';
 import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, Geometry, LayerKey, RadarResponse, Trend, WeatherResponse } from './types';
@@ -38,6 +39,7 @@ export default function App() {
     { key: 'trueColor', label: t.trueColor },
     { key: 'change', label: t.layerChange },
     { key: 'radar', label: t.radarLayer },
+    { key: 'zones', label: t.zonesLayer },
   ];
 
   const [mode, setMode] = useState<'draw' | 'coords' | 'fields'>('coords');
@@ -77,7 +79,7 @@ export default function App() {
   const field = result?.field ?? (mode === 'draw' ? drawn : null);
   const ready = mode === 'draw' ? !!drawn : !!circle;
 
-  const has = (k: LayerKey) => (k === 'ndmi' ? !!result?.images.ndmi : k === 'ndwi' ? !!result?.images.ndwi : k === 'change' ? !!cmp : k === 'radar' ? !!radarData?.image : true);
+  const has = (k: LayerKey) => (k === 'ndmi' ? !!result?.images.ndmi : k === 'ndwi' ? !!result?.images.ndwi : k === 'change' ? !!cmp : k === 'radar' ? !!radarData?.image : k === 'zones' ? !!result?.images.zones : true);
   const layers = LAYERS.filter((l) => has(l.key));
   const shown: LayerKey = has(layer) ? layer : 'ndvi';
   const overlay: Overlay | null = result
@@ -375,6 +377,14 @@ export default function App() {
             {r.plain && <SimpleResult plain={r.plain} imageDate={r.scene.datetime.slice(0, 10)} since={since} t={t} lang={lang} />}
             {weather && <WeatherCard data={weather} t={t} lang={lang} table={false} />}
             {weatherError && <p className="hint" data-testid="weather-error">{weatherError}</p>}
+            {r.zones && result!.images.zones && (
+              <>
+                <button data-testid="zones-toggle" onClick={() => setLayer(shown === 'zones' ? 'ndvi' : 'zones')}>
+                  {shown === 'zones' ? t.zonesHide : t.zonesShow}
+                </button>
+                {shown === 'zones' && <ZonesCard data={r.zones} t={t} lang={lang} />}
+              </>
+            )}
             <div className="save-row">
               <label>
                 {t.saveName}
@@ -427,7 +437,9 @@ export default function App() {
               {t.opacity}
               <input type="range" data-testid="opacity" min={0} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
             </label>
-            {shown === 'radar' && radarData
+            {shown === 'zones' && r.zones
+              ? <ZonesCard data={r.zones} t={t} lang={lang} />
+              : shown === 'radar' && radarData
               ? <Legend legend={radarData.radar.legend} low={t.legendSmooth} high={t.legendRough} />
               : shown === 'change' && cmp
               ? <Legend legend={cmp.changeLegend} low={t.legendLoss} high={t.legendGain} midLabel={t.legendSame} />

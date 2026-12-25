@@ -104,6 +104,9 @@ test('simple view: a traffic light, what to do, and a tap on the field explains 
   await expect(page.getByTestId('todo')).not.toBeEmpty();
   await expect(page.locator('img.farmsat-overlay')).toBeVisible();
   await expect(page.getByTestId('weather-lines')).toContainText('mm');
+  await page.getByTestId('zones-toggle').click();
+  await expect(page.getByTestId('zone-weak')).toBeVisible();
+  await page.getByTestId('zones-toggle').click();
 
   const box = (await page.locator('img.farmsat-overlay').boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

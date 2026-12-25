@@ -34,6 +34,9 @@ agronomists and developers.
   and an honest note that it is a hint from satellite images, not an agronomist's advice. Tap any spot on the field
   to hear what it is, use the phone's location when standing in the field, save fields on the device, and see what
   changed since the last visit. Big buttons, Arabic first. The expert view keeps every index, one click away.
+- **Weak, middle and strong zones.** The field split into three zones by its own NDVI (three natural groups,
+  smoothed into patches), with each zone's share and area in hectares and feddans, a plain line on where the weak
+  zone is, and `zones.tif` (0 no data, 1 weak, 2 middle, 3 strong) for variable-rate tools.
 - **Weather at the field this week**, from Open-Meteo (free, no key): rain, strong heat, cold nights and strong
   wind ahead, in plain words, and how much water the weather will draw (FAO-56 reference evapotranspiration, ET0),
   as millimetres a day and cubic metres per feddan or hectare a day. `farmsat weather` does the same from the command line.
@@ -59,7 +62,7 @@ agronomists and developers.
 - **English and Arabic interface** (right to left), picked from the browser language, one click to switch.
 - **PDF report in Arabic or English:** the map, the numbers, the health classes, the trend and the alerts,
   one click from the page or `farmsat report`. Arabic is shaped and laid out right to left.
-- **Files for other tools:** `ndvi.tif` (GeoTIFF for QGIS), PNG layers, `report.json`, `report.md`,
+- **Files for other tools:** `ndvi.tif` and `zones.tif` (GeoTIFF for QGIS), PNG layers, `report.json`, `report.md`,
   `report.html`, `ndwi.png`, `trend.csv`, `change.png`, `compare.json`, `fields.csv` and `fields-report.pdf`.
 - **Works offline** with built-in demo data, for trying it out and for tests.
 

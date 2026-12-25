@@ -112,3 +112,8 @@ table.fields .swatch { display: inline-block; width: 9px; height: 9px; border-ra
 .weather ul { margin: 4px 0; padding-inline-start: 20px; line-height: 1.5; }
 .simple .weather ul { font-size: 16px; }
 .weather table th { text-align: start; font-weight: 600; color: var(--muted); font-size: 12px; }
+.zones { margin: 12px 0; }
+.zones h3 { font-size: 15px; margin: 6px 0; }
+.zones ul { margin: 4px 0; padding-inline-start: 20px; line-height: 1.5; }
+.zone-rows { display: grid; gap: 4px; font-size: 14px; }
+.zone-row { display: grid; grid-template-columns: 14px 1fr 44px auto; gap: 8px; align-items: center; }

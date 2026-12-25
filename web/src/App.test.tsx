@@ -424,3 +424,35 @@ describe('weather at the field', () => {
     expect(screen.getByTestId('summary')).toBeTruthy();
   });
 });
+
+describe('management zones', () => {
+  const zones = {
+    uniform: false, lowThreshold: 0.3, highThreshold: 0.6,
+    zones: [
+      { id: 1, key: 'weak', labelAr: 'الحتة الضعيفة', labelEn: 'Weak zone', share: 0.25, areaHectares: 6.2, feddans: 14.7, meanNdvi: 0.2, color: '#d73027' },
+      { id: 2, key: 'middle', labelAr: 'الحتة المتوسطة', labelEn: 'Middle zone', share: 0.3, areaHectares: 7.4, feddans: 17.6, meanNdvi: 0.45, color: '#fee08b' },
+      { id: 3, key: 'strong', labelAr: 'الحتة القوية', labelEn: 'Strong zone', share: 0.45, areaHectares: 11.1, feddans: 26.4, meanNdvi: 0.75, color: '#1a9850' },
+    ],
+    linesAr: ['قسمنا الأرض 3 حتت حسب قوة الزرع.'], linesEn: ['The field splits into 3 zones by crop strength.'],
+  };
+  const zoned = { ...response, report: { ...response.report, zones }, images: { ...response.images, zones: png } };
+
+  it('shows the zones on the map and their areas, in both views', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(zoned), { status: 200 }));
+    localStorage.setItem('farmsat.view', 'simple');
+    render(<App />);
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('zones-toggle')).toBeTruthy());
+    expect(screen.queryByTestId('zones')).toBeNull();
+    fireEvent.click(screen.getByTestId('zones-toggle'));
+    expect(screen.getByTestId('zones-lines').textContent).toContain('3 zones');
+    expect(screen.getByTestId('zone-weak').textContent).toContain('6.2 ha (14.7 feddan)');
+    fireEvent.click(screen.getByTestId('zones-toggle'));
+    expect(screen.queryByTestId('zones')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('view'));
+    fireEvent.click(screen.getByTestId('layer-zones'));
+    expect(screen.getByTestId('zone-strong').textContent).toContain('45%');
+  });
+});

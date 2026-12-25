@@ -46,6 +46,7 @@ app.MapPost("/api/analyze", async (AnalyzeRequest req, HttpClient http, Cancella
                 savi = "data:image/png;base64," + Convert.ToBase64String(r.SaviPng),
                 ndmi = r.NdmiPng is null ? null : "data:image/png;base64," + Convert.ToBase64String(r.NdmiPng),
                 ndwi = r.NdwiPng is null ? null : "data:image/png;base64," + Convert.ToBase64String(r.NdwiPng),
+                zones = "data:image/png;base64," + Convert.ToBase64String(ManagementZones.Build(r).Png),
             },
         });
     }

@@ -26,7 +26,12 @@ export type Report = {
   waterLegend?: { value: number; color: string }[];
   /** The result in plain words for a land owner who is not an expert. */
   plain?: Plain;
+  zones?: Zones;
 };
+
+export type Zone = { id: number; key: string; labelAr: string; labelEn: string; share: number; areaHectares: number; feddans: number; meanNdvi: number | null; color: string };
+
+export type Zones = { uniform: boolean; lowThreshold: number | null; highThreshold: number | null; zones: Zone[]; linesAr: string[]; linesEn: string[] };
 
 export type Light = 'green' | 'yellow' | 'red' | 'grey';
 
@@ -50,14 +55,14 @@ export type AnalyzeResponse = {
   report: Report;
   field: Geometry;
   cells?: Cells;
-  images: { trueColor: string; ndvi: string; savi: string; ndmi?: string | null; ndwi?: string | null };
+  images: { trueColor: string; ndvi: string; savi: string; ndmi?: string | null; ndwi?: string | null; zones?: string | null };
 };
 
 export type AnalyzeRequest =
   | { geometry: Geometry; days?: number; maxCloud?: number; source?: string; name?: string }
   | { lat: number; lon: number; radiusMeters: number; days?: number; maxCloud?: number; source?: string; name?: string };
 
-export type LayerKey = 'ndvi' | 'savi' | 'ndmi' | 'ndwi' | 'trueColor' | 'change' | 'radar';
+export type LayerKey = 'ndvi' | 'savi' | 'ndmi' | 'ndwi' | 'trueColor' | 'change' | 'radar' | 'zones';
 
 export type RadarPoint = { date: string; sceneId: string; vvDb: number; vhDb: number; vhMinusVvDb: number; validFraction: number };
 
