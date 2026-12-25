@@ -15,11 +15,17 @@ jobs:
         with:
           global-json-file: global.json
       - name: Radar trend for the public sample pivot
-        run: dotnet run --project src/FarmSat.Cli -c Release -- radar --lat 30.4071 --lon 30.3908 --radius 280 --days 60 --out radar-out
+        run: dotnet run --project src/FarmSat.Cli -c Release -- radar --lat 30.4071 --lon 30.3908 --radius 280 --days 90 --out radar-out
       - name: Optical NDVI of the same field, and both maps side by side
         run: |
           dotnet run --project src/FarmSat.Cli -c Release --no-build -- check --lat 30.4071 --lon 30.3908 --radius 280 --source aws-bucket --out optical-out
           python3 .github/scripts/side_by_side.py optical-out/ndvi.png radar-out/radar-vh.png
+      - name: Print the radar result as text, so it can be replayed offline (for example in a demo video)
+        run: |
+          echo "RADAR-B64-BEGIN"
+          tar czf - -C radar-out radar.json radar-vh.png | base64 -w0
+          echo
+          echo "RADAR-B64-END"
       - name: Keep the radar picture for a day, to check where the field lands
         uses: actions/upload-artifact@v4
         with:
