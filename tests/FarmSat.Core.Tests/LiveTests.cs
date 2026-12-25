@@ -47,4 +47,20 @@ public class LiveTests
         var places = await FarmSatServices.CreatePlaceSearch("open-meteo", http).SearchAsync("وادي النطرون", "ar");
         Assert.Contains(places, p => p.Lat is > 30 and < 31 && p.Lon is > 30 and < 31);
     }
+
+    [Fact]
+    [Trait("Category", "Live")]
+    public async Task Probe_arabic_spellings()
+    {
+        if (!Enabled) return;
+        using var http = FarmSatServices.CreateHttpClient();
+        var lines = new List<string>();
+        foreach (var lang in new[] { "ar", "en" })
+            foreach (var q in new[] { "وادي النطرون", "وادى النطرون", "وادي نطرون", "النطرون", "نطرون", "Wadi El Natrun", "Wadi an Natrun", "السادات", "مدينة السادات", "الخطاطبة", "طنطا", "بني سويف", "بنى سويف", "المنيا", "كفر الشيخ" })
+            {
+                var r = await new FarmSat.Core.Places.OpenMeteoPlaceSearch(http).SearchAsync(q, lang);
+                lines.Add($"{lang}|{q}|{r.Count}|{string.Join(";", r.Take(3).Select(p => $"{p.Name},{p.Region},{p.Lat},{p.Lon}"))}");
+            }
+        Assert.Fail("PROBE\n" + string.Join("\n", lines));
+    }
 }

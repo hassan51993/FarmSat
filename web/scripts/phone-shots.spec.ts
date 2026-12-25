@@ -76,6 +76,7 @@ test('phone pictures of the new features', async ({ page, context }) => {
   await expect(page.getByTestId('since')).toBeVisible({ timeout: 300_000 });
   await page.locator('.panel').evaluate((el) => el.scrollTo(0, 0));
   await shot(page, '6-saved-fields');
+  await shot(page, '6b-since-last-visit', 'verdict');
 
   await context.setOffline(true);
   await expect(page.getByTestId('offline')).toBeVisible();
