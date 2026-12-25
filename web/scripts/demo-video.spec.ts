@@ -216,12 +216,10 @@ test('FarmSat full demo video', async ({ page, context }) => {
     console.warn('WARNING: pdftoppm missing, the PDF pages are left out of this run:', (e as Error).message);
   }
   await caption(page, '', '');
-  readdirSync(OUT).filter((f) => /^report-ar.*\.png$/.test(f)).sort().forEach((p, i) => CAPTIONS.push({ id: `pdf-page-${i + 1}`, t: -1 }));
-  let pageNo = 0;
-  for (const p of readdirSync(OUT).filter((f) => /^report-ar.*\.png$/.test(f)).sort()) {
+  const pages = readdirSync(OUT).filter((f) => /^report-ar.*\.png$/.test(f)).sort();
+  for (const [i, p] of pages.entries()) {
     const src = 'data:image/png;base64,' + readFileSync(`${OUT}/${p}`).toString('base64');
-    CAPTIONS.find((c) => c.id === `pdf-page-${++pageNo}`)!.t = now();
-    await card(page, '', `<img src="${src}" style="height:94vh;box-shadow:0 6px 30px rgba(0,0,0,.6);background:#fff">`, 4500);
+    await card(page, `pdf-page-${i + 1}`, `<img src="${src}" style="height:94vh;box-shadow:0 6px 30px rgba(0,0,0,.6);background:#fff">`, 4500);
   }
 
   // ---- The expert view, in English ----
