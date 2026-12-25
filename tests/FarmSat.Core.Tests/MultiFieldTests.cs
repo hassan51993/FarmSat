@@ -58,7 +58,7 @@ public class MultiFieldTests
         Assert.Null(m.Fields[^1].Result);
         Assert.Contains("too small", m.Fields[^1].Error);
         Assert.All(m.Fields.Take(2), f => Assert.Equal("good", f.Result!.Summary.Status));
-        Assert.Contains("look healthy", m.HeadlineEn);
+        Assert.Equal("All 2 fields look healthy (2 of 3 have an image).", m.HeadlineEn);
     }
 
     [Fact]

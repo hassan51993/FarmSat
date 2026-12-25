@@ -57,8 +57,16 @@ public static class MultiField
         if (ok == 0) { ar = "مفيش أي أرض لقيناها لها صورة واضحة."; en = "No field has a clear image."; }
         else if (attention == 0)
         {
-            ar = $"كل الأراضي ({ok} من {fields.Count}) حالتها كويسة أو لسه مش مزروعة.";
-            en = $"All {ok} fields with an image look healthy or are not planted yet.";
+            int bare = ranked.Count(f => f.Result?.Summary.Status == "bare");
+            int good = ok - bare;
+            string of = ok < fields.Count ? $" ({ok} of {fields.Count} have an image)" : "";
+            string ofAr = ok < fields.Count ? $" ({ok} من {fields.Count} لقينالهم صورة)" : "";
+            (ar, en) = (good, bare) switch
+            {
+                (_, 0) => ($"كل الأراضي حالتها كويسة{ofAr}.", $"All {good} fields look healthy{of}."),
+                (0, _) => ($"كل الأراضي لسه مش مزروعة{ofAr}.", $"None of the fields is planted yet{of}."),
+                _ => ($"{good} أرض حالتهم كويسة، و{bare} لسه مش مزروعين{ofAr}.", $"{good} fields look healthy and {bare} are not planted yet{of}."),
+            };
         }
         else
         {
