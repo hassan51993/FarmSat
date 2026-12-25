@@ -1,6 +1,5 @@
 # By hand only: records the full demo video (MP4, no sound) on real, public Sentinel-2 and Sentinel-1 data.
-# Free standard runner. Nothing is committed: the MP4 is kept as a one-day artifact, and also printed to the
-# log as base64 between DEMO-MP4-BEGIN and DEMO-MP4-END, for places that cannot download artifacts.
+# Free standard runner. Nothing is committed: the MP4 is kept as a one-day artifact.
 name: demo-video
 
 on:
@@ -46,9 +45,3 @@ jobs:
           name: farmsat-demo-full
           path: web/demo-video-out/farmsat-demo-full.mp4
           retention-days: 1
-      - name: Print the MP4 as text
-        working-directory: web/demo-video-out
-        run: |
-          echo "DEMO-MP4-BEGIN"
-          base64 -w 2000 farmsat-demo-full.mp4
-          echo "DEMO-MP4-END"

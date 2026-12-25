@@ -1,0 +1,49 @@
+# By hand only: turns the demo narration (web/scripts/demo-narration-ar.json) into speech with edge-tts,
+# a free voice service that needs no account or key. Audio only, no video: the clips are a one-day
+# artifact, and also printed to the log as base64 between DEMO-VOICE-BEGIN and DEMO-VOICE-END.
+name: demo-voice
+
+on:
+  workflow_dispatch:
+    inputs:
+      voice:
+        description: edge-tts voice
+        default: ar-EG-ShakirNeural
+
+concurrency:
+  group: demo-voice
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  speak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet edge-tts==7.*
+      - name: One clip per line of the narration
+        env:
+          VOICE: ${{ inputs.voice }}
+        run: |
+          mkdir -p voice
+          python3 - <<'PY'
+          import json, os, subprocess
+          lines = json.load(open("web/scripts/demo-narration-ar.json"))
+          for i, x in enumerate(lines):
+              subprocess.run(["edge-tts", "--voice", os.environ["VOICE"], "--text", x["text"],
+                              "--write-media", f"voice/{i:02d}.mp3"], check=True)
+          PY
+          ls -la voice
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-voice
+          path: voice/
+          retention-days: 1
+      - name: Print the clips as text
+        run: |
+          echo "DEMO-VOICE-BEGIN"
+          tar czf - voice | base64 -w 2000
+          echo "DEMO-VOICE-END"
