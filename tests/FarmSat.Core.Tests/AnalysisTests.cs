@@ -116,7 +116,9 @@ public class AnalysisTests
         foreach (var f in new[] { "truecolor.png", "ndvi.png", "savi.png", "ndvi.tif", "report.json", "report.md", "report.html" })
             Assert.True(File.Exists(Path.Combine(dir, f)), f);
         Assert.Contains("Work in progress", File.ReadAllText(Path.Combine(dir, "report.md")));
-        Assert.Contains("مش نهائي", File.ReadAllText(Path.Combine(dir, "report.html")));
+        var html = File.ReadAllText(Path.Combine(dir, "report.html"));
+        Assert.Contains("Work in progress", html);
+        Assert.DoesNotContain("مش نهائي", html); // the notice is English only
 
         var tif = await CogReader.OpenAsync(new FileRangeReader(Path.Combine(dir, "ndvi.tif")));
         Assert.Equal(3857, tif.Epsg);

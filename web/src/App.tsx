@@ -89,8 +89,8 @@ export default function App() {
         <header>
           <h1>FarmSat</h1>
           <p className="tagline">حالة الزرع في أرضك من صور القمر الصناعي المجانية</p>
-          <p className="wip" data-testid="wip">
-            نسخة تجريبية، لسه مش نهائية ومتنفعش لشغل حقيقي. <span dir="ltr">Work in progress, not for production use.</span>
+          <p className="wip" data-testid="wip" dir="ltr">
+            Work in progress, not for production use.
           </p>
         </header>
 

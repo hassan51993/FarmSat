@@ -86,7 +86,6 @@ public static class ReportWriter
         sb.AppendLine($"# FarmSat: {r.FieldName}");
         sb.AppendLine();
         sb.AppendLine($"> {Disclaimer}");
-        sb.AppendLine("> المشروع لسه تحت التطوير ومش نهائي. المؤشرات دي علامات، مش تشخيص.");
         sb.AppendLine();
         sb.AppendLine($"**{r.Summary.HeadlineAr}**");
         foreach (var d in r.Summary.DetailsAr) sb.AppendLine($"- {d}");
@@ -138,7 +137,7 @@ public static class ReportWriter
         .legend span{display:inline-block;padding:2px 8px;color:#fff;font-size:12px}
         .en{direction:ltr;text-align:left;color:#444}
         </style></head><body>
-        <p class="wip">المشروع لسه تحت التطوير ومش نهائي، ومينفعش يتستخدم في شغل حقيقي.<br><span class="en">{{E(Disclaimer)}}</span></p>
+        <p class="wip en">{{E(Disclaimer)}}</p>
         <h1>{{E(r.FieldName)}}</h1>
         <h2>{{E(r.Summary.HeadlineAr)}}</h2>
         <ul>{{string.Join("", r.Summary.DetailsAr.Select(d => $"<li>{E(d)}</li>"))}}</ul>

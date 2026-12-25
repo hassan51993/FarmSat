@@ -1,5 +1,4 @@
 > **Work in progress, not final, not for production use.**
-> المشروع لسه تحت التطوير ومش نهائي، ومينفعش يتستخدم في شغل حقيقي.
 
 # FarmSat
 
