@@ -1,4 +1,4 @@
-# By hand only: turns the demo narration (web/scripts/demo-narration-ar.json) into speech with edge-tts,
+# By hand only: turns a demo narration (web/scripts/demo-narration-*.json) into speech with edge-tts,
 # a free voice service that needs no account or key. Audio only, no video: the audio is a one-day
 # artifact, and also printed to the log as base64 between DEMO-VOICE-BEGIN and DEMO-VOICE-END.
 name: demo-voice
@@ -6,9 +6,12 @@ name: demo-voice
 on:
   workflow_dispatch:
     inputs:
-      voice:
-        description: edge-tts voice
-        default: ar-EG-ShakirNeural
+      narration:
+        description: narration file
+        default: web/scripts/demo-narration-msa.json
+      voices:
+        description: edge-tts voices, separated by spaces
+        default: ar-SA-HamedNeural ar-EG-ShakirNeural
 
 concurrency:
   group: demo-voice
@@ -26,24 +29,28 @@ jobs:
       - run: pip install --quiet edge-tts==7.*
       - name: The whole narration in one request, with sentence timings
         env:
-          VOICE: ${{ inputs.voice }}
+          NARRATION: ${{ inputs.narration }}
+          VOICES: ${{ inputs.voices }}
         run: |
           mkdir -p voice
           python3 - <<'PY'
           import json, os, subprocess, time
-          lines = json.load(open("web/scripts/demo-narration-ar.json"))
+          lines = json.load(open(os.environ["NARRATION"]))
           open("voice/all.txt", "w").write("\n".join(x["text"] for x in lines))
-          # The free service sometimes drops a request: wait and try again, gently.
-          for attempt in range(5):
-              r = subprocess.run(["edge-tts", "--voice", os.environ["VOICE"], "--file", "voice/all.txt",
-                                  "--write-media", "voice/all.mp3", "--write-subtitles", "voice/all.srt"])
-              if r.returncode == 0 and os.path.getsize("voice/all.mp3") > 0:
-                  break
-              time.sleep(10 * (attempt + 1))
-          else:
-              raise SystemExit("the voice service did not answer")
+          for voice in os.environ["VOICES"].split():
+              os.makedirs(f"voice/{voice}", exist_ok=True)
+              # The free service sometimes drops a request: wait and try again, gently.
+              for attempt in range(5):
+                  r = subprocess.run(["edge-tts", "--voice", voice, "--file", "voice/all.txt",
+                                      "--write-media", f"voice/{voice}/all.mp3", "--write-subtitles", f"voice/{voice}/all.srt"])
+                  if r.returncode == 0 and os.path.getsize(f"voice/{voice}/all.mp3") > 0:
+                      break
+                  time.sleep(10 * (attempt + 1))
+              else:
+                  raise SystemExit(f"the voice service did not answer for {voice}")
+              time.sleep(5)
           PY
-          ls -la voice
+          ls -laR voice
       - uses: actions/upload-artifact@v4
         with:
           name: demo-voice
