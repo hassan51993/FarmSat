@@ -486,3 +486,26 @@ describe('offline', () => {
     await waitFor(() => expect(screen.queryByTestId('offline')).toBeNull());
   });
 });
+
+describe('place search', () => {
+  it('finds a village by name and moves the map there', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      places: [{ name: 'وادي النطرون', region: 'البحيرة', country: 'مصر', lat: 30.41667, lon: 30.33333, kind: 'PPL' }],
+    }), { status: 200 }));
+    render(<App />);
+    fireEvent.change(screen.getByTestId('place-q'), { target: { value: 'وادي النطرون' } });
+    fireEvent.click(screen.getByTestId('place-go'));
+    await waitFor(() => expect(screen.getByTestId('place-list')).toBeTruthy());
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/places?q=%D9%88%D8%A7%D8%AF%D9%8A%20%D8%A7%D9%84%D9%86%D8%B7%D8%B1%D9%88%D9%86&lang=en');
+    fireEvent.click(screen.getByText('وادي النطرون, البحيرة, مصر'));
+    expect(screen.getByTestId('place-hint')).toBeTruthy();
+  });
+
+  it('says when nothing is found', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ places: [] }), { status: 200 }));
+    render(<App />);
+    fireEvent.change(screen.getByTestId('place-q'), { target: { value: 'Nowhere' } });
+    fireEvent.click(screen.getByTestId('place-go'));
+    await waitFor(() => expect(screen.getByTestId('place-none')).toBeTruthy());
+  });
+});

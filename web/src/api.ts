@@ -20,6 +20,15 @@ export async function radar(req: AnalyzeRequest & { days?: number }, signal?: Ab
   return post<RadarResponse>('/api/radar', req, signal);
 }
 
+export type Place = { name: string; region: string | null; country: string | null; lat: number; lon: number; kind: string | null };
+
+/** A town or village by name (Open-Meteo geocoding, free, no key). */
+export async function places(q: string, lang: 'ar' | 'en', signal?: AbortSignal): Promise<Place[]> {
+  const res = await fetch(`/api/places?q=${encodeURIComponent(q)}&lang=${lang}`, { signal });
+  if (!res.ok) throw new ApiError(await errorMessage(res));
+  return (await res.json()).places as Place[];
+}
+
 /** The week's weather at the field, from Open-Meteo (free, no key). */
 export async function weather(req: AnalyzeRequest, signal?: AbortSignal): Promise<WeatherResponse> {
   return post<WeatherResponse>('/api/weather', req, signal);

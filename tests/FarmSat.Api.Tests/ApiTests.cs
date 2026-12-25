@@ -77,6 +77,14 @@ public class ApiTests : IClassFixture<ApiTests.DemoApi>
     }
 
     [Fact]
+    public async Task Places_are_found_by_name()
+    {
+        var json = await _client.GetFromJsonAsync<JsonElement>("/api/places?q=Sadat&lang=en");
+        Assert.Equal("Sadat City", json.GetProperty("places")[0].GetProperty("name").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/places?q=")).StatusCode);
+    }
+
+    [Fact]
     public async Task Analyze_drawn_polygon()
     {
         var geometry = new { type = "Polygon", coordinates = new[] { new[] { new[] { 30.387, 30.404 }, new[] { 30.394, 30.404 }, new[] { 30.394, 30.41 }, new[] { 30.387, 30.41 }, new[] { 30.387, 30.404 } } } };

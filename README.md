@@ -34,6 +34,8 @@ agronomists and developers.
   and an honest note that it is a hint from satellite images, not an agronomist's advice. Tap any spot on the field
   to hear what it is, use the phone's location when standing in the field, save fields on the device, and see what
   changed since the last visit. Big buttons, Arabic first. The expert view keeps every index, one click away.
+- **Find your town or village by name** (Arabic or English) and the map moves there, ready to draw the field.
+  Free place names from GeoNames via Open-Meteo, no key.
 - **On the phone like an app.** Add FarmSat to the home screen; the page opens without internet and shows your
   saved fields (a new analysis still needs the internet).
 - **One zip with every file** from the page: `ndvi.tif` and `zones.tif` for QGIS or variable-rate tools, the

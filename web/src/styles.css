@@ -117,3 +117,7 @@ table.fields .swatch { display: inline-block; width: 9px; height: 9px; border-ra
 .zones ul { margin: 4px 0; padding-inline-start: 20px; line-height: 1.5; }
 .zone-rows { display: grid; gap: 4px; font-size: 14px; }
 .zone-row { display: grid; grid-template-columns: 14px 1fr 44px auto; gap: 8px; align-items: center; }
+.place { margin: 10px 0 0; }
+.place-row { display: flex; gap: 6px; }
+.place-row input { flex: 1; min-width: 0; }
+.place-list { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 4px; }

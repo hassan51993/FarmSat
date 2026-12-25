@@ -135,3 +135,11 @@ test('the page can be installed on a phone and opens without internet', async ({
   await expect(page.getByTestId('offline')).toBeVisible();
   await context.setOffline(false);
 });
+
+test('find a town by name and the map moves there', async ({ page }) => {
+  await page.goto('/?lang=en');
+  await page.getByTestId('place-q').fill('Sadat');
+  await page.getByTestId('place-go').click();
+  await page.getByText('Sadat City, Monufia, Egypt').click();
+  await expect(page.getByTestId('place-hint')).toBeVisible();
+});

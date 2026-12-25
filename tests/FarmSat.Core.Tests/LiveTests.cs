@@ -37,4 +37,14 @@ public class LiveTests
         Assert.Contains(w.Days, d => d.Et0Mm > 0);
         Assert.NotEmpty(w.Outlook.LinesAr);
     }
+
+    [Fact]
+    [Trait("Category", "Live")]
+    public async Task Open_meteo_finds_an_egyptian_town_by_its_arabic_name()
+    {
+        if (!Enabled) return;
+        using var http = FarmSatServices.CreateHttpClient();
+        var places = await FarmSatServices.CreatePlaceSearch("open-meteo", http).SearchAsync("وادي النطرون", "ar");
+        Assert.Contains(places, p => p.Lat is > 30 and < 31 && p.Lon is > 30 and < 31);
+    }
 }

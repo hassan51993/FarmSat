@@ -21,11 +21,13 @@ type Props = {
   onDrawn: (g: Geometry) => void;
   /** Plain words about the spot that was tapped, or null to show nothing. */
   explain?: (lat: number, lon: number) => string | null;
+  /** Move the map here (a new object each time, to move again). */
+  goTo?: { lat: number; lon: number; zoom: number } | null;
 };
 
 const EGYPT: L.LatLngExpression = [26.8, 30.8];
 
-export default function MapView({ field, many, onPick, circle, overlay, drawing, onDrawn, explain }: Props) {
+export default function MapView({ field, many, onPick, circle, overlay, drawing, onDrawn, explain, goTo }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const fieldLayer = useRef<L.Layer | null>(null);
@@ -136,6 +138,10 @@ export default function MapView({ field, many, onPick, circle, overlay, drawing,
     manyLayer.current = group;
     if (!field && bounds.isValid()) m.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
   }, [many]);
+
+  useEffect(() => {
+    if (goTo) map.current?.setView([goTo.lat, goTo.lon], goTo.zoom);
+  }, [goTo]);
 
   return <div ref={host} className="map" data-testid="map" />;
 }

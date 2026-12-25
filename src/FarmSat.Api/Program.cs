@@ -95,6 +95,22 @@ app.MapPost("/api/trend", async (AnalyzeRequest req, HttpClient http, Cancellati
     }
 });
 
+// Find a town or village by name, to move the map there before drawing the field.
+app.MapGet("/api/places", async (string? q, string? lang, HttpClient http, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(q) || q.Length > 100) return Results.BadRequest(new { error = "bad-query", message = "Type a place name (2 to 100 letters)." });
+    string source = defaultSource == "demo" ? "demo" : "open-meteo";
+    try
+    {
+        var places = await FarmSatServices.CreatePlaceSearch(source, http).SearchAsync(q, lang ?? "en", ct);
+        return Results.Ok(new { places, attribution = FarmSat.Core.Places.OpenMeteoPlaceSearch.Attribution });
+    }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+    {
+        return Results.Problem(title: "Place search unreachable", detail: e.Message, statusCode: 502);
+    }
+});
+
 // Weather at the field from Open-Meteo (free, no key): rain, heat, cold and wind for the week, and the water the weather draws.
 app.MapPost("/api/weather", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
 {

@@ -10,6 +10,7 @@ import { fieldOf, loadFields, newId, sameField, storeFields, type SavedField } f
 import { analyze, compare as fetchCompare, downloadExport, downloadReport, trend as fetchTrend, weather as fetchWeather } from './api';
 import WeatherCard from './WeatherCard';
 import ZonesCard from './ZonesCard';
+import PlaceSearch from './PlaceSearch';
 import { cellAt, num, parseLatLon, pct, sinceLast } from './format';
 import { dictionaries, initialLang, initialView, saveLang, saveView, type Lang, type View } from './i18n';
 import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, Geometry, LayerKey, RadarResponse, Trend, WeatherResponse } from './types';
@@ -31,6 +32,7 @@ export default function App() {
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [weather, setWeather] = useState<WeatherResponse | null>(null);
   const [exportLoading, setExportLoading] = useState(false);
+  const [goTo, setGoTo] = useState<{ lat: number; lon: number; zoom: number } | null>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false);
@@ -292,6 +294,7 @@ export default function App() {
           reset();
         }}
         explain={explain}
+        goTo={goTo}
       />
       <aside className={`panel ${view}`}>
         <header>
@@ -336,6 +339,7 @@ export default function App() {
               {t.fieldsTab}
             </button>}
           </div>
+          {mode !== 'fields' && <PlaceSearch t={t} lang={lang} onPick={(p) => { reset(); setGoTo({ lat: p.lat, lon: p.lon, zoom: 14 }); }} />}
           {mode === 'fields' ? null : mode === 'coords' ? (
             <div className="form">
               <label>

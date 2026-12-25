@@ -43,6 +43,10 @@ public static class FarmSatServices
     public static Weather.WeatherService CreateWeather(string sourceName, HttpClient http) =>
         new(sourceName == "demo" ? new Weather.DemoWeatherSource() : new Weather.OpenMeteoWeatherSource(http));
 
+    /// <summary>Find a place by name: "demo" for a few built-in places, anything else for Open-Meteo geocoding (free, no key).</summary>
+    public static Places.IPlaceSearch CreatePlaceSearch(string sourceName, HttpClient http) =>
+        sourceName == "demo" ? new Places.DemoPlaceSearch() : new Places.OpenMeteoPlaceSearch(http);
+
     public static FieldAnalyzer CreateAnalyzer(string sourceName, HttpClient http)
     {
         var readers = new RangeReaderFactory(http);
