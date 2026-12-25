@@ -8,8 +8,13 @@ import { parseViewHash } from './format';
 
 export type Overlay = { url: string; bounds: [[number, number], [number, number]]; opacity: number };
 
+export type ManyField = { geometry: Geometry; overlay: Overlay | null; label: string; color: string };
+
 type Props = {
   field: Geometry | null;
+  /** Several fields at once: every outline and NDVI picture, a tooltip with its label, and a click that picks it. */
+  many?: ManyField[];
+  onPick?: (index: number) => void;
   circle: { lat: number; lon: number; radius: number } | null;
   overlay: Overlay | null;
   drawing: boolean;
@@ -18,13 +23,16 @@ type Props = {
 
 const EGYPT: L.LatLngExpression = [26.8, 30.8];
 
-export default function MapView({ field, circle, overlay, drawing, onDrawn }: Props) {
+export default function MapView({ field, many, onPick, circle, overlay, drawing, onDrawn }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const fieldLayer = useRef<L.Layer | null>(null);
   const overlayLayer = useRef<L.ImageOverlay | null>(null);
   const onDrawnRef = useRef(onDrawn);
   onDrawnRef.current = onDrawn;
+  const manyLayer = useRef<L.LayerGroup | null>(null);
+  const onPickRef = useRef(onPick);
+  onPickRef.current = onPick;
 
   useEffect(() => {
     if (!host.current || map.current) return;
@@ -92,6 +100,27 @@ export default function MapView({ field, circle, overlay, drawing, onDrawn }: Pr
   useEffect(() => {
     overlayLayer.current?.setOpacity(overlay?.opacity ?? 1);
   }, [overlay?.opacity]);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    manyLayer.current?.remove();
+    manyLayer.current = null;
+    if (!many?.length) return;
+    const group = L.layerGroup().addTo(m);
+    const bounds = L.latLngBounds([]);
+    many.forEach((f, i) => {
+      if (f.overlay) L.imageOverlay(f.overlay.url, f.overlay.bounds, { opacity: f.overlay.opacity, className: 'farmsat-overlay', alt: f.label }).addTo(group);
+      const outline = L.geoJSON(f.geometry as GeoJSON.Polygon, {
+        style: { color: f.color, weight: 2.5, fillOpacity: 0, className: 'farmsat-field' },
+      }).addTo(group);
+      outline.bindTooltip(f.label, { sticky: true });
+      outline.on('click', () => onPickRef.current?.(i));
+      bounds.extend(outline.getBounds());
+    });
+    manyLayer.current = group;
+    if (!field && bounds.isValid()) m.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
+  }, [many]);
 
   return <div ref={host} className="map" data-testid="map" />;
 }

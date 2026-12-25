@@ -1,4 +1,4 @@
-import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, Trend } from './types';
+import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, FieldsRequest, FieldsResponse, Trend } from './types';
 
 export class ApiError extends Error {}
 
@@ -13,6 +13,29 @@ export async function trend(req: AnalyzeRequest, signal?: AbortSignal): Promise<
 /** The clearest image near each date and the NDVI change between them. Dates are yyyy-mm-dd. */
 export async function compare(req: AnalyzeRequest, before: string, after: string, signal?: AbortSignal): Promise<CompareResponse> {
   return post<CompareResponse>('/api/compare', { ...req, before, after }, signal);
+}
+
+/** Several fields at once, ranked so the one that needs a look comes first. */
+export async function fields(req: FieldsRequest, signal?: AbortSignal): Promise<FieldsResponse> {
+  return post<FieldsResponse>('/api/fields', req, signal);
+}
+
+/** Downloads the several-fields PDF: a ranked table, then a page per field. */
+export async function downloadFieldsReport(req: FieldsRequest, lang: 'ar' | 'en'): Promise<void> {
+  await download('/api/fields/report', { ...req, lang }, `farmsat-fields-${lang}.pdf`);
+}
+
+async function download(url: string, body: unknown, name: string): Promise<void> {
+  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) throw new ApiError(await errorMessage(res));
+  const href = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 10_000);
 }
 
 /** Downloads the PDF report (Arabic or English) and saves it in the browser. */

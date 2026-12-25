@@ -35,6 +35,20 @@ export type AnalyzeRequest =
 
 export type LayerKey = 'ndvi' | 'savi' | 'ndmi' | 'trueColor' | 'change';
 
+export type FieldsRequest = { geoJson?: unknown; kml?: string; days?: number; maxCloud?: number; source?: string };
+
+export type FieldRow = {
+  rank: number;
+  name: string;
+  areaHectares: number;
+  field: Geometry;
+  error: string | null;
+  report: Report | null;
+  images: { ndvi: string } | null;
+};
+
+export type FieldsResponse = { headlineAr: string; headlineEn: string; totalAreaHectares: number; needAttention: number; fields: FieldRow[] };
+
 export type CompareSide = { report: Report; images: { trueColor: string | null; ndvi: string } };
 
 export type CompareResponse = {

@@ -69,3 +69,14 @@ header { position: relative; }
 .compare-grid figcaption { font-size: 12px; margin-top: 4px; color: var(--muted); }
 .compare-grid figcaption span { white-space: nowrap; }
 .compare-grid figcaption b { color: inherit; }
+
+table.fields { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 13px; }
+table.fields th { text-align: start; color: var(--muted); font-weight: 600; font-size: 12px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+table.fields td { padding: 5px 6px; border-bottom: 1px solid var(--line); }
+table.fields tbody tr { cursor: pointer; }
+table.fields tbody tr:hover { background: #f2f6f1; }
+table.fields tbody tr.on { background: #e5efe3; }
+table.fields .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; }
+.field-detail { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+.field-detail h3 { margin: 0 0 4px; font-size: 14px; }
+.field-detail p, .field-detail ul { margin: 4px 0; font-size: 13px; }

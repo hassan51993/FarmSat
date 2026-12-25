@@ -60,3 +60,22 @@ test('draw a field on the map, then analyze it', async ({ page }) => {
   await expect(page.getByTestId('result')).toBeVisible();
   await expect(page.locator('img.farmsat-overlay')).toBeVisible();
 });
+
+test('several fields from a file, ranked, with one PDF for all', async ({ page }) => {
+  await page.goto('/?lang=en');
+  await page.getByTestId('tab-fields').click();
+  await page.getByTestId('fields-sample').click();
+  await expect(page.getByTestId('fields-count')).toHaveText(/7 fields/);
+  await page.getByTestId('demo').check();
+  await page.getByTestId('fields-analyze').click();
+
+  await expect(page.getByTestId('fields-result')).toBeVisible();
+  await expect(page.locator('table.fields tbody tr')).toHaveCount(7);
+  await expect(page.locator('img.farmsat-overlay')).toHaveCount(7);
+  await page.getByTestId('fields-row-1').click();
+  await expect(page.getByTestId('fields-detail')).toBeVisible();
+
+  const download = page.waitForEvent('download');
+  await page.getByTestId('fields-pdf').click();
+  expect((await download).suggestedFilename()).toBe('farmsat-fields-en.pdf');
+});

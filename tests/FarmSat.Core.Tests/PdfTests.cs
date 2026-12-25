@@ -71,4 +71,27 @@ public class PdfReportTests
         var pdf = PdfReport.Render(r, null, "ar");
         Assert.Contains("/Count 1", Encoding.Latin1.GetString(pdf));
     }
+
+    [Theory]
+    [InlineData("ar")]
+    [InlineData("en")]
+    public async Task Several_fields_get_a_ranked_table_then_a_page_each(string lang)
+    {
+        var readers = new RangeReaderFactory(new HttpClient());
+        var to = new DateOnly(2026, 12, 24);
+        var analyzer = new FieldAnalyzer(new DemoImageSource(readers, to), readers);
+        var fields = new[]
+        {
+            Field.Circle(new GeoPoint(30.3908, 30.4071), 250, "الغربية"),
+            Field.Circle(new GeoPoint(30.4108, 30.4071), 250, "East pivot"),
+            new Field([new(30.39, 30.40), new(30.39001, 30.40), new(30.39001, 30.40001), new(30.39, 30.40)], "tiny"),
+        };
+        var m = await MultiField.RunAsync(analyzer, fields, new AnalysisOptions { To = to });
+
+        var pdf = PdfReport.RenderMany(m, lang);
+        string raw = Encoding.Latin1.GetString(pdf);
+        Assert.Equal("%PDF", raw[..4]);
+        Assert.Contains("/Count 3", raw); // the table, then two fields with a result
+        if (Environment.GetEnvironmentVariable("FARMSAT_PDF_OUT") is { } dir) File.WriteAllBytes(Path.Combine(dir, $"fields-{lang}.pdf"), pdf);
+    }
 }

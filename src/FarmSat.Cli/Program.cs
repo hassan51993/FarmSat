@@ -20,6 +20,7 @@ static class Cli
       farmsat trend --geojson field.geojson [--days 180] [--fail-on-alert] [options]
       farmsat report --geojson field.geojson [--lang ar|en] [--trend-days 180] [options]
       farmsat compare --geojson field.geojson --before 2026-09-01 --after 2026-12-01 [options]
+      farmsat fields --geojson farm.geojson [--lang ar|en] [options]     (a FeatureCollection, or a KML with several Placemarks)
 
     Options:
       --out <folder>        Output folder (default: farmsat-output)
@@ -34,6 +35,8 @@ static class Cli
                   --fail-on-alert exits with code 5 when a warning or high alert fires (for cron jobs).
     report writes: report.pdf (Arabic by default, --lang en for English) with the map, the numbers,
                    the trend and the alerts, plus everything check writes. --trend-days 0 leaves the trend out.
+    fields writes: fields.csv and fields.json (every field, the one that needs a look first), fields-report.pdf
+                   (a ranked table, then one page per field) and a folder per field like check.
     compare writes: before/ and after/ (each like check), change.png (red = NDVI fell, blue = rose)
                     and compare.json. It uses the clearest image within --window days (default 10) of each date.
     """;
@@ -41,10 +44,12 @@ static class Cli
     public static async Task<int> RunAsync(string[] args)
     {
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help") { Console.WriteLine(Help); return 0; }
-        if (args[0] is not ("check" or "trend" or "report" or "compare")) { Console.Error.WriteLine($"Unknown command '{args[0]}'.\n\n{Help}"); return 2; }
+        if (args[0] is not ("check" or "trend" or "report" or "compare" or "fields")) { Console.Error.WriteLine($"Unknown command '{args[0]}'.\n\n{Help}"); return 2; }
 
         var opts = ParseOptions(args.Skip(1).ToArray());
         if (opts is null) return 2;
+
+        if (args[0] == "fields") return await FieldsAsync(opts);
 
         Field field;
         try { field = BuildField(opts); }
@@ -109,6 +114,58 @@ static class Cli
             Console.Error.WriteLine($"Network problem: {e.Message}");
             return 4;
         }
+    }
+
+    private static async Task<int> FieldsAsync(Dictionary<string, string> opts)
+    {
+        IReadOnlyList<Field> fields;
+        try
+        {
+            string path = opts.GetValueOrDefault("geojson") ?? opts.GetValueOrDefault("kml") ?? throw new ArgumentException("fields needs --geojson or --kml.");
+            fields = FieldParser.ManyFromFile(path);
+        }
+        catch (Exception e) when (e is FormatException or ArgumentException or IOException or System.Text.Json.JsonException)
+        {
+            Console.Error.WriteLine($"Could not read the fields: {e.Message}");
+            return 2;
+        }
+        string source = opts.GetValueOrDefault("source", "auto");
+        var options = new AnalysisOptions
+        {
+            Days = int.Parse(opts.GetValueOrDefault("days", "45"), CultureInfo.InvariantCulture),
+            MaxFieldCloud = double.Parse(opts.GetValueOrDefault("max-cloud", "0.2"), CultureInfo.InvariantCulture),
+            To = opts.TryGetValue("to", out var to) ? DateOnly.Parse(to, CultureInfo.InvariantCulture) : null,
+        };
+        string outDir = opts.GetValueOrDefault("out", "farmsat-output");
+        Console.WriteLine($"{fields.Count} fields, {fields.Sum(f => f.AreaHectares()):0.0} ha. Searching {source} for the last {options.Days} days...");
+        using var http = FarmSatServices.CreateHttpClient();
+        MultiFieldResult m;
+        try { m = await MultiField.RunAsync(FarmSatServices.CreateAnalyzer(source, http), fields, options); }
+        catch (ArgumentException e)
+        {
+            Console.Error.WriteLine(e.Message);
+            return 2;
+        }
+        ReportWriter.WriteFields(m, outDir);
+        string lang = opts.GetValueOrDefault("lang", "ar");
+        if (m.Fields.Any(f => f.Result is not null))
+            File.WriteAllBytes(Path.Combine(outDir, "fields-report.pdf"), PdfReport.RenderMany(m, lang));
+
+        Console.WriteLine();
+        Console.WriteLine(m.HeadlineEn);
+        Console.WriteLine($"{"#",-3} {"Field",-28} {"ha",8} {"Image",-10} {"NDVI",5} {"Weak",5}  Status");
+        foreach (var f in m.Fields)
+        {
+            var r = f.Result;
+            string name = f.Field.Name.Length > 28 ? f.Field.Name[..27] + "…" : f.Field.Name;
+            Console.WriteLine(r is null
+                ? $"{f.Rank,-3} {name,-28} {f.Field.AreaHectares(),8:0.0} {"-",-10} {"-",5} {"-",5}  {f.Error}"
+                : $"{f.Rank,-3} {name,-28} {f.Field.AreaHectares(),8:0.0} {r.Scene.Datetime,-10:yyyy-MM-dd} {r.Ndvi.Mean,5:0.00} {Pct.Of(r.Classes.First(c => c.Key == "weak").Share),5}  {r.Summary.Status}");
+        }
+        Console.WriteLine($"\nWrote {Path.GetFullPath(outDir)} (fields.csv, fields.json, fields-report.pdf, a folder per field)");
+        if (m.Fields.FirstOrDefault(f => f.Result is not null)?.Result is { } any)
+            Console.WriteLine(ReportWriter.AttributionFor(any).TrimEnd('.') + ".");
+        return m.Fields.All(f => f.Result is null) ? 3 : 0;
     }
 
     private static async Task<int> CompareAsync(Field field, string source, Dictionary<string, string> opts)

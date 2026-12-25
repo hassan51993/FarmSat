@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import MapView, { type Overlay } from './MapView';
+import MapView, { type ManyField, type Overlay } from './MapView';
+import FieldsPanel from './FieldsPanel';
 import Legend from './Legend';
 import TrendChart, { type Metric } from './TrendChart';
 import CompareView from './CompareView';
@@ -22,7 +23,9 @@ export default function App() {
     { key: 'change', label: t.layerChange },
   ];
 
-  const [mode, setMode] = useState<'draw' | 'coords'>('coords');
+  const [mode, setMode] = useState<'draw' | 'coords' | 'fields'>('coords');
+  const [many, setMany] = useState<ManyField[] | null>(null);
+  const [manyPick, setManyPick] = useState<Geometry | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [drawn, setDrawn] = useState<Geometry | null>(null);
   const [latlon, setLatlon] = useState('');
@@ -149,9 +152,10 @@ export default function App() {
   return (
     <div className="app">
       <MapView
-        field={field}
-        circle={result ? null : circle}
-        overlay={overlay}
+        field={mode === 'fields' ? manyPick : field}
+        many={mode === 'fields' ? many ?? undefined : undefined}
+        circle={result || mode === 'fields' ? null : circle}
+        overlay={mode === 'fields' ? null : overlay}
         drawing={drawing}
         onDrawn={(g) => {
           setDrawn(g);
@@ -176,8 +180,11 @@ export default function App() {
             <button className={mode === 'draw' ? 'on' : ''} onClick={() => { setMode('draw'); reset(); }}>
               {t.drawTab}
             </button>
+            <button data-testid="tab-fields" className={mode === 'fields' ? 'on' : ''} onClick={() => { setMode('fields'); setDrawing(false); reset(); }}>
+              {t.fieldsTab}
+            </button>
           </div>
-          {mode === 'coords' ? (
+          {mode === 'fields' ? null : mode === 'coords' ? (
             <div className="form">
               <label>
                 {t.latlon}
@@ -222,12 +229,17 @@ export default function App() {
           </label>
         </section>
 
-        <button className="primary" data-testid="analyze" disabled={!ready || loading} onClick={run}>
+        {mode === 'fields' && (
+          <FieldsPanel t={t} lang={lang} demo={demo} days={Number(days) || 45} maxCloud={(Number(maxCloud) || 20) / 100}
+            opacity={opacity} onMap={(m, pick) => { setMany(m); setManyPick(pick); }} />
+        )}
+
+        {mode !== 'fields' && <button className="primary" data-testid="analyze" disabled={!ready || loading} onClick={run}>
           {loading ? t.analyzing : t.analyze}
-        </button>
+        </button>}
         {error && <p className="error" data-testid="error">{error}</p>}
 
-        {r && (
+        {r && mode !== 'fields' && (
           <section className="result" data-testid="result">
             <h2 data-testid="summary">{lang === 'ar' ? r.summary.headlineAr : r.summary.headlineEn}</h2>
             <ul>{(lang === 'ar' ? r.summary.detailsAr : r.summary.detailsEn).map((d) => <li key={d}>{d}</li>)}</ul>

@@ -41,6 +41,9 @@ jobs:
           head -c 4 report.pdf | grep -q '%PDF'
           curl -fsS -X POST http://localhost:8080/api/compare -H 'content-type: application/json' \
             -d "{\"lat\":30.4071,\"lon\":30.3908,\"radiusMeters\":280,\"before\":\"$(date -u -d '-120 days' +%F)\",\"after\":\"$(date -u +%F)\"}" | grep -q '"changeImage"'
+          curl -fsS http://localhost:8080/samples/desert-road-pivots.json -o pivots.json
+          curl -fsS -X POST http://localhost:8080/api/fields -H 'content-type: application/json' \
+            -d "{\"geoJson\":$(cat pivots.json)}" | grep -q '"rank":7'
       - if: always()
         run: |
           docker compose logs --tail 50

@@ -118,6 +118,39 @@ describe('map flow', () => {
     expect(screen.getAllByTestId('legend').every((l) => l.textContent!.includes('no change'))).toBe(true);
   });
 
+  it('analyzes several fields from the sample file, ranks them, and opens one', async () => {
+    const sample = { type: 'FeatureCollection', features: [
+      { type: 'Feature', properties: { name: 'North' }, geometry: response.field },
+      { type: 'Feature', properties: { name: 'South' }, geometry: response.field },
+    ] };
+    const weakReport = { ...response.report, summary: { ...response.report.summary, status: 'weak', headlineEn: 'Vegetation is weak.' } };
+    const fieldsResponse = {
+      headlineAr: 'أرض محتاجة', headlineEn: '1 of 2 fields need a look, starting with "South".', totalAreaHectares: 49.2, needAttention: 1,
+      fields: [
+        { rank: 1, name: 'South', areaHectares: 24.6, field: response.field, error: null, report: weakReport, images: { ndvi: png } },
+        { rank: 2, name: 'North', areaHectares: 24.6, field: response.field, error: null, report: response.report, images: { ndvi: png } },
+      ],
+    };
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(sample), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(fieldsResponse), { status: 200 }));
+    render(<App />);
+    fireEvent.click(screen.getByTestId('tab-fields'));
+    fireEvent.click(screen.getByTestId('fields-sample'));
+    await waitFor(() => expect(screen.getByTestId('fields-count').textContent).toContain('2 fields'));
+    fireEvent.click(screen.getByTestId('fields-analyze'));
+    await waitFor(() => expect(screen.getByTestId('fields-result')).toBeTruthy());
+
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/fields');
+    expect(JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string).geoJson.features).toHaveLength(2);
+    expect(screen.getByTestId('fields-headline').textContent).toContain('South');
+    expect(screen.getByTestId('fields-row-1').textContent).toContain('Weak');
+    await waitFor(() => expect(document.querySelectorAll('img.farmsat-overlay')).toHaveLength(2));
+
+    fireEvent.click(screen.getByTestId('fields-row-1'));
+    expect(screen.getByTestId('fields-detail').textContent).toContain('Vegetation is weak.');
+  });
+
   it('offers the moisture (NDMI) layer when the image has it', async () => {
     const withNdmi = {
       ...response,

@@ -132,6 +132,54 @@ app.MapPost("/api/compare", async (AnalyzeRequest req, HttpClient http, Cancella
     };
 });
 
+// Several fields at once from one GeoJSON FeatureCollection (or KML text), ranked so the one that needs a look comes first.
+app.MapPost("/api/fields", async (FieldsRequest req, HttpClient http, CancellationToken ct) =>
+{
+    if (FieldsFrom(req, out var fields) is { } bad) return bad;
+    try
+    {
+        var m = await RunFields(req, fields, http, ct);
+        return Results.Ok(new
+        {
+            headlineAr = m.HeadlineAr,
+            headlineEn = m.HeadlineEn,
+            totalAreaHectares = m.TotalAreaHectares,
+            needAttention = m.NeedAttention,
+            fields = m.Fields.Select(f => new
+            {
+                rank = f.Rank,
+                name = f.Field.Name,
+                areaHectares = Math.Round(f.Field.AreaHectares(), 2),
+                field = f.Field.ToGeoJsonGeometry(),
+                error = f.Error,
+                report = f.Result is { } r ? ReportWriter.ToJsonModel(r) : null,
+                images = f.Result is { } r2 ? new { ndvi = "data:image/png;base64," + Convert.ToBase64String(r2.NdviPng) } : null,
+            }),
+            disclaimer = ReportWriter.Disclaimer,
+        });
+    }
+    catch (ArgumentException e)
+    {
+        return Results.BadRequest(new { error = "fields", message = e.Message });
+    }
+});
+
+app.MapPost("/api/fields/report", async (FieldsRequest req, HttpClient http, CancellationToken ct) =>
+{
+    if (FieldsFrom(req, out var fields) is { } bad) return bad;
+    try
+    {
+        var m = await RunFields(req, fields, http, ct);
+        if (m.Fields.All(f => f.Result is null)) return Results.NotFound(new { error = "no-image", message = m.HeadlineEn });
+        string lang = req.Lang == "en" ? "en" : "ar";
+        return Results.File(PdfReport.RenderMany(m, lang), "application/pdf", $"farmsat-fields-{lang}.pdf");
+    }
+    catch (ArgumentException e)
+    {
+        return Results.BadRequest(new { error = "fields", message = e.Message });
+    }
+});
+
 // A printable report: the latest image, and the trend unless trendDays is 0. Arabic by default, lang=en for English.
 app.MapPost("/api/report", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
 {
@@ -163,6 +211,37 @@ app.MapPost("/api/report", async (AnalyzeRequest req, HttpClient http, Cancellat
 app.MapFallbackToFile("index.html");
 app.Run();
 
+Task<MultiFieldResult> RunFields(FieldsRequest req, IReadOnlyList<Field> fields, HttpClient http, CancellationToken ct)
+{
+    string source = req.Source == "demo" ? "demo" : defaultSource;
+    return MultiField.RunAsync(FarmSatServices.CreateAnalyzer(source, http), fields, new AnalysisOptions
+    {
+        Days = Math.Clamp(req.Days ?? 45, 5, 365),
+        MaxFieldCloud = Math.Clamp(req.MaxCloud ?? 0.2, 0, 1),
+        MaxImageSide = 800, // one picture per field, so keep each one small
+    }, parallelism: 4, ct);
+}
+
+static IResult? FieldsFrom(FieldsRequest req, out IReadOnlyList<Field> fields)
+{
+    try
+    {
+        fields = req.GeoJson is { ValueKind: JsonValueKind.Object } g ? FieldParser.ManyFromGeoJson(g, "field")
+            : !string.IsNullOrWhiteSpace(req.Kml) ? FieldParser.ManyFromKml(req.Kml, "field")
+            : throw new FormatException("Send geoJson (a FeatureCollection of polygons) or kml.");
+    }
+    catch (Exception e) when (e is FormatException or ArgumentException or JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
+    {
+        fields = [];
+        return Results.BadRequest(new { error = "fields", message = e.Message });
+    }
+    if (fields.Count > MultiField.MaxFields)
+        return Results.BadRequest(new { error = "fields", message = $"{fields.Count} fields; the limit is {MultiField.MaxFields} at a time." });
+    if (fields.FirstOrDefault(f => f.AreaHectares() > 10_000) is { } big)
+        return Results.BadRequest(new { error = "fields", message = $"'{big.Name}' is {big.AreaHectares():0} ha. The limit is 10,000 ha per field." });
+    return null;
+}
+
 static IResult? FieldFrom(AnalyzeRequest req, out Field field)
 {
     try { field = req.ToField(); }
@@ -174,6 +253,8 @@ static IResult? FieldFrom(AnalyzeRequest req, out Field field)
     double area = field.AreaHectares();
     return area > 10_000 ? Results.BadRequest(new { error = "field", message = $"The field is {area:0} ha. The limit is 10,000 ha." }) : null;
 }
+
+public sealed record FieldsRequest(JsonElement? GeoJson, string? Kml, int? Days, double? MaxCloud, string? Source, string? Lang = null);
 
 public sealed record AnalyzeRequest(JsonElement? Geometry, double? Lat, double? Lon, double? RadiusMeters, int? Days, double? MaxCloud, string? Source, string? Name,
     string? Lang = null, int? TrendDays = null, string? Before = null, string? After = null)

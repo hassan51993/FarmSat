@@ -15,6 +15,64 @@ public static partial class FieldParser
         return ext == ".kml" ? FromKml(text, name) : FromGeoJson(text, name);
     }
 
+    /// <summary>Every field in a file: each Polygon or MultiPolygon feature of a GeoJSON FeatureCollection, or each Placemark of a KML.</summary>
+    public static IReadOnlyList<Field> ManyFromFile(string path)
+    {
+        string text = File.ReadAllText(path);
+        string name = Path.GetFileNameWithoutExtension(path);
+        return Path.GetExtension(path).Equals(".kml", StringComparison.OrdinalIgnoreCase) ? ManyFromKml(text, name) : ManyFromGeoJson(text, name);
+    }
+
+    public static IReadOnlyList<Field> ManyFromGeoJson(string json, string name = "field")
+    {
+        using var doc = JsonDocument.Parse(json);
+        return ManyFromGeoJson(doc.RootElement, name);
+    }
+
+    public static IReadOnlyList<Field> ManyFromGeoJson(JsonElement root, string name = "field")
+    {
+        string type = root.TryGetProperty("type", out var t) ? t.GetString() ?? "" : "";
+        if (type != "FeatureCollection") return [FromGeoJson(root, name)];
+        var fields = new List<Field>();
+        int i = 0;
+        foreach (var f in root.GetProperty("features").EnumerateArray())
+        {
+            i++;
+            if (!f.TryGetProperty("geometry", out var g) || g.ValueKind != JsonValueKind.Object) continue;
+            if ((g.GetProperty("type").GetString() ?? "") is not ("Polygon" or "MultiPolygon")) continue;
+            fields.Add(FromGeoJson(f, $"{name} {i}"));
+        }
+        if (fields.Count == 0) throw new FormatException("The FeatureCollection has no Polygon feature.");
+        return UniqueNames(fields);
+    }
+
+    public static IReadOnlyList<Field> ManyFromKml(string kml, string name = "field")
+    {
+        var marks = PlacemarkRegex().Matches(kml);
+        if (marks.Count <= 1) return [FromKml(kml, name)];
+        var fields = new List<Field>();
+        int i = 0;
+        foreach (Match m in marks)
+        {
+            i++;
+            if (!CoordinatesRegex().IsMatch(m.Value)) continue;
+            fields.Add(FromKml(m.Value, $"{name} {i}"));
+        }
+        if (fields.Count == 0) throw new FormatException("No <coordinates> found in the KML file.");
+        return UniqueNames(fields);
+    }
+
+    // Two fields with the same name get " (2)", " (3)" so a table and a file name can tell them apart.
+    private static List<Field> UniqueNames(List<Field> fields)
+    {
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        return fields.Select(f =>
+        {
+            int n = seen[f.Name] = seen.GetValueOrDefault(f.Name) + 1;
+            return n == 1 ? f : new Field(f.Ring, $"{f.Name} ({n})");
+        }).ToList();
+    }
+
     public static Field FromGeoJson(string json, string name = "field")
     {
         using var doc = JsonDocument.Parse(json);
@@ -84,4 +142,7 @@ public static partial class FieldParser
 
     [GeneratedRegex(@"<name>\s*([^<]+?)\s*</name>", RegexOptions.IgnoreCase)]
     private static partial Regex NameRegex();
+
+    [GeneratedRegex(@"<Placemark\b.*?</Placemark>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex PlacemarkRegex();
 }

@@ -105,6 +105,47 @@ public static class ReportWriter
         attribution = AttributionFor(c.After),
     };
 
+    public static string FieldsCsv(MultiFieldResult m)
+    {
+        var sb = new System.Text.StringBuilder("rank,name,area_ha,status,image_date,cloud_over_field,ndvi_mean,ndvi_median,ndmi_mean,weak_share,bare_share,error\n");
+        static string Q(string s) => s.Contains(',') || s.Contains('"') ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
+        string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+        foreach (var f in m.Fields)
+        {
+            var r = f.Result;
+            sb.Append(CultureInfo.InvariantCulture, $"{f.Rank},{Q(f.Field.Name)},{F(f.Field.AreaHectares())},");
+            sb.Append(r is null
+                ? $",,,,,,,,{Q(f.Error ?? "")}\n"
+                : $"{r.Summary.Status},{r.Scene.Datetime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)},{F(r.FieldCloudFraction)},{F(r.Ndvi.Mean)},{F(r.Ndvi.Median)},{(r.Ndmi is { } n ? F(n.Mean) : "")},{F(r.Classes.First(c => c.Key == "weak").Share)},{F(r.Classes.First(c => c.Key == "bare").Share)},\n");
+        }
+        return sb.ToString();
+    }
+
+    public static void WriteFields(MultiFieldResult m, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "fields.csv"), FieldsCsv(m));
+        File.WriteAllText(Path.Combine(folder, "fields.json"), JsonSerializer.Serialize(new
+        {
+            tool = "FarmSat",
+            disclaimer = Disclaimer,
+            headlineAr = m.HeadlineAr,
+            headlineEn = m.HeadlineEn,
+            totalAreaHectares = m.TotalAreaHectares,
+            needAttention = m.NeedAttention,
+            fields = m.Fields.Select(f => new { rank = f.Rank, name = f.Field.Name, error = f.Error, report = f.Result is { } r ? ToJsonModel(r) : null }),
+        }, Json));
+        foreach (var f in m.Fields.Where(f => f.Result is not null))
+            WriteFolder(f.Result!, Path.Combine(folder, $"{f.Rank:00}-{SafeName(f.Field.Name)}"));
+    }
+
+    private static string SafeName(string name)
+    {
+        var chars = name.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '-').ToArray();
+        string s = new string(chars).Trim('-');
+        return s.Length == 0 ? "field" : s.Length > 40 ? s[..40] : s;
+    }
+
     public static void WriteCompare(CompareResult c, string folder)
     {
         WriteFolder(c.Before, Path.Combine(folder, "before"));

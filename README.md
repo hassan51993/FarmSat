@@ -38,6 +38,8 @@ agronomists and developers.
   the spread across the field, and the share that is weak or bare.
 - **Compare two dates side by side.** Pick a before and an after date; FarmSat takes the clearest image near
   each one and maps where the crop got greener (blue) or less green (red), with the share of the field for each.
+- **Several fields at once.** Load one GeoJSON or KML file with all your fields and get them ranked: the one that
+  needs a look first is on top. Every field shows on the map, with a table, CSV, and one PDF for all of them.
 - **Simple alerts.** NDVI or moisture fell since the last clear image, the weak area grew, health slid below its
   recent peak, or there has been no clear image for weeks. `farmsat trend --fail-on-alert` exits non-zero for cron jobs.
 - **Plain-language summary** in English and Arabic: how much of the field is planted, how much is weak, and where
@@ -46,7 +48,7 @@ agronomists and developers.
 - **PDF report in Arabic or English:** the map, the numbers, the health classes, the trend and the alerts,
   one click from the page or `farmsat report`. Arabic is shaped and laid out right to left.
 - **Files for other tools:** `ndvi.tif` (GeoTIFF for QGIS), PNG layers, `report.json`, `report.md`,
-  `report.html`, `trend.csv`, `change.png` and `compare.json`.
+  `report.html`, `trend.csv`, `change.png`, `compare.json`, `fields.csv` and `fields-report.pdf`.
 - **Works offline** with built-in demo data, for trying it out and for tests.
 
 | NDVI | Moisture (NDMI) | Over time | Arabic |
@@ -88,6 +90,7 @@ dotnet run --project src/FarmSat.Cli -- check --kml my-field.kml --days 60 --max
 dotnet run --project src/FarmSat.Cli -- trend --geojson samples/sample-pivot.geojson --days 180 --fail-on-alert
 dotnet run --project src/FarmSat.Cli -- report --geojson samples/sample-pivot.geojson --lang ar   # report.pdf
 dotnet run --project src/FarmSat.Cli -- compare --geojson samples/sample-pivot.geojson --before 2026-09-15 --after 2026-12-21
+dotnet run --project src/FarmSat.Cli -- fields --geojson samples/desert-road-pivots.geojson --lang en   # 7 public pivots, ranked
 ```
 
 `--source auto` (default: Earth Search, then the public AWS bucket), `earth-search`, `aws-bucket` or `demo`.
@@ -103,6 +106,8 @@ curl -X POST localhost:5080/api/report -H 'content-type: application/json' -o re
   -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"lang":"en"}'
 curl -X POST localhost:5080/api/compare -H 'content-type: application/json' \
   -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"before":"2026-09-15","after":"2026-12-21"}'
+curl -X POST localhost:5080/api/fields -H 'content-type: application/json' \
+  -d "{\"geoJson\": $(cat samples/desert-road-pivots.geojson)}"        # /api/fields/report for the PDF
 ```
 
 ### Your own field
@@ -144,16 +149,15 @@ use, change and share with attribution. Every output carries **"Contains modifie
 ## Roadmap
 
 Done in 0.1: map, NDVI, SAVI and NDMI, cloud-aware image choice, trend over time (health and moisture), alerts, PDF report,
-two-date comparison, English and Arabic.
+two-date comparison, several fields at once, English and Arabic.
 
 Next:
 
 1. NDWI (open water).
-2. Several fields at once, from one GeoJSON file.
 
 **Good first issues** (small, well defined, no satellite knowledge needed):
 
-- Upload a GeoJSON or KML file in the web page (the API already parses both).
+- Open one GeoJSON or KML field file in the single-field tabs (the "Several fields" tab already reads files).
 - "Download CSV" button under the trend chart (the CLI already writes `trend.csv`).
 - Dark mode for the page and the chart.
 - Remember the last field in the browser (localStorage), so a reload keeps it.

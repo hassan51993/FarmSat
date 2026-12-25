@@ -74,6 +74,20 @@ test('README screenshots and GIF frames', async ({ page }) => {
   await page.getByTestId('compare-result').screenshot({ path: `${OUT}/compare.png` });
   await page.getByTestId('layer-ndvi').click();
 
+  // Several fields from one file: the seven public sample pivots, ranked.
+  await page.getByTestId('tab-fields').click();
+  await page.getByTestId('fields-sample').click();
+  await page.getByTestId('fields-analyze').click();
+  await expect(page.getByTestId('fields-result')).toBeVisible({ timeout: 300_000 });
+  await expect(page.locator('img.farmsat-overlay')).toHaveCount(7);
+  await page.getByTestId('fields-row-1').click();
+  await settle(page, 1500);
+  await shot('map-fields');
+  await page.getByRole('button', { name: 'Coordinates' }).click();
+  await page.getByTestId('sample').click();
+  await page.getByTestId('analyze').click();
+  await expect(page.locator('img.farmsat-overlay')).toBeVisible({ timeout: 180_000 });
+
   await page.getByTestId('lang').click();
   await page.locator('.panel').evaluate((el) => el.scrollTo(0, 0));
   await settle(page, 500);

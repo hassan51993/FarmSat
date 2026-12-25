@@ -108,4 +108,34 @@ public class ApiTests : IClassFixture<ApiTests.DemoApi>
 
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/compare", new { lat = 30.4071, lon = 30.3908, before = "yesterday" })).StatusCode);
     }
+
+    private static object Square(double lon, double lat, double d, string name) => new
+    {
+        type = "Feature",
+        properties = new { name },
+        geometry = new { type = "Polygon", coordinates = new[] { new[] { new[] { lon, lat }, new[] { lon + d, lat }, new[] { lon + d, lat + d }, new[] { lon, lat + d }, new[] { lon, lat } } } },
+    };
+
+    [Fact]
+    public async Task Fields_ranks_several_fields_and_reports_the_one_that_failed()
+    {
+        var geoJson = new
+        {
+            type = "FeatureCollection",
+            features = new[] { Square(30.388, 30.404, 0.004, "A"), Square(30.400, 30.404, 0.004, "B"), Square(30.42, 30.41, 0.00001, "tiny") },
+        };
+        var resp = await _client.PostAsJsonAsync("/api/fields", new { geoJson });
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
+        var fields = json.GetProperty("fields").EnumerateArray().ToList();
+        Assert.Equal(3, fields.Count);
+        Assert.Equal("tiny", fields[2].GetProperty("name").GetString());
+        Assert.Contains("too small", fields[2].GetProperty("error").GetString());
+        Assert.StartsWith("data:image/png;base64,", fields[0].GetProperty("images").GetProperty("ndvi").GetString());
+        Assert.Equal(1, fields[0].GetProperty("rank").GetInt32());
+
+        var pdf = await _client.PostAsJsonAsync("/api/fields/report", new { geoJson, lang = "en" });
+        Assert.Equal("application/pdf", pdf.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/fields", new { days = 30 })).StatusCode);
+    }
 }

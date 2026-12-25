@@ -103,21 +103,24 @@ public sealed class DemoImageSource(RangeReaderFactory readers, DateOnly? presen
             Array.Fill(scl, (ushort)(cloudy ? 9 : 4)); // 9 = cloud, 4 = vegetation
 
             string id = $"DEMO_{zone}{(north ? 'N' : 'S')}_{date:yyyyMMdd}";
-            readers.RegisterMemory($"memory://{id}/red", CogWriter.Write(red, w, h, 1, 16, minE, maxN, 10, epsg));
-            readers.RegisterMemory($"memory://{id}/nir", CogWriter.Write(nir, w, h, 1, 16, minE, maxN, 10, epsg));
-            readers.RegisterMemory($"memory://{id}/scl", CogWriter.Write(scl, sw, sh, 1, 8, minE, maxN, 20, epsg));
-            readers.RegisterMemory($"memory://{id}/swir16", CogWriter.Write(swir, sw, sh, 1, 16, minE, maxN, 20, epsg));
+            // The rasters are drawn for this field, so their key names the field's grid too:
+            // several fields searched at once must not read each other's pictures.
+            string key = $"{id}_{minE:0}_{maxN:0}_{w}x{h}";
+            readers.RegisterMemory($"memory://{key}/red", CogWriter.Write(red, w, h, 1, 16, minE, maxN, 10, epsg));
+            readers.RegisterMemory($"memory://{key}/nir", CogWriter.Write(nir, w, h, 1, 16, minE, maxN, 10, epsg));
+            readers.RegisterMemory($"memory://{key}/scl", CogWriter.Write(scl, sw, sh, 1, 8, minE, maxN, 20, epsg));
+            readers.RegisterMemory($"memory://{key}/swir16", CogWriter.Write(swir, sw, sh, 1, 16, minE, maxN, 20, epsg));
             var assets = new Dictionary<string, StacAsset>
             {
-                ["red"] = new($"memory://{id}/red", 0.0001, -0.1),
-                ["nir"] = new($"memory://{id}/nir", 0.0001, -0.1),
-                ["scl"] = new($"memory://{id}/scl"),
-                ["swir16"] = new($"memory://{id}/swir16", 0.0001, -0.1),
+                ["red"] = new($"memory://{key}/red", 0.0001, -0.1),
+                ["nir"] = new($"memory://{key}/nir", 0.0001, -0.1),
+                ["scl"] = new($"memory://{key}/scl"),
+                ["swir16"] = new($"memory://{key}/swir16", 0.0001, -0.1),
             };
             if (rgb is not null)
             {
-                readers.RegisterMemory($"memory://{id}/visual", CogWriter.Write(rgb, w, h, 3, 8, minE, maxN, 10, epsg));
-                assets["visual"] = new($"memory://{id}/visual");
+                readers.RegisterMemory($"memory://{key}/visual", CogWriter.Write(rgb, w, h, 3, 8, minE, maxN, 10, epsg));
+                assets["visual"] = new($"memory://{key}/visual");
             }
             items.Add(new StacItem(id, new DateTimeOffset(date.ToDateTime(new TimeOnly(8, 30)), TimeSpan.Zero), cloudy ? 80 : 0, epsg,
                 bounds, "demo", "demo", assets));

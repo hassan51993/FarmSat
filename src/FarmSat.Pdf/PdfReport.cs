@@ -76,8 +76,76 @@ public static class PdfReport
         return ms.ToArray();
     }
 
-    private sealed class PageWriter(SKDocument doc, BidiText text, bool rtl, Words w, AnalysisResult r)
+    private sealed record MultiWords(string Title, string Subtitle, string Rank, string Field, string Area, string Date,
+        string Ndvi, string Weak, string Status, string Weak_, string Moderate, string Good, string Bare, string NoImage,
+        string NoResultTitle, string Order, string RankOf);
+
+    private static readonly MultiWords MultiAr = new("تقرير الأراضي", "{0} أرض، المساحة كلها {1} هكتار", "#", "الأرض", "المساحة (هكتار)",
+        "تاريخ الصورة", "NDVI", "زرع ضعيف", "الحالة", "ضعيفة", "متوسطة", "كويسة", "مش مزروعة", "مفيش صورة",
+        "أراضي من غير نتيجة",
+        "الترتيب: الأرض اللي محتاجة تبص عليها الأول فوق، وبعدين المتوسطة، وبعدين الكويسة، واللي مش مزروعة في الآخر. كل أرض ليها صفحة بعد كده.",
+        "ترتيبها {0} من {1} في تقرير الأراضي");
+
+    private static readonly MultiWords MultiEn = new("Fields report", "{0} fields, {1} ha in all", "#", "Field", "Area (ha)",
+        "Image date", "NDVI", "Weak crop", "Status", "Weak", "Moderate", "Healthy", "Not planted", "No image",
+        "Fields with no result",
+        "Order: the field that needs a look first is on top, then moderate, then healthy, and fields not planted yet last. Each field has its own page after this one.",
+        "Number {0} of {1} in the fields report");
+
+    /// <summary>Several fields: a ranked summary table first, then one page per field with its map and numbers.</summary>
+    public static byte[] RenderMany(MultiFieldResult m, string lang = "ar")
     {
+        var withResult = m.Fields.Where(f => f.Result is not null).ToList();
+        if (withResult.Count == 0) throw new ArgumentException("No field has a result to report.");
+        bool rtl = lang != "en";
+        var w = rtl ? Ar : En;
+        var mw = rtl ? MultiAr : MultiEn;
+        var (regular, bold) = Faces.Value;
+        using var text = new BidiText(regular, bold);
+        using var ms = new MemoryStream();
+        var meta = new SKDocumentPdfMetadata
+        {
+            Title = $"FarmSat: {m.Fields.Count} fields",
+            Author = "FarmSat",
+            Creator = "FarmSat " + typeof(PdfReport).Assembly.GetName().Version?.ToString(3),
+            Subject = "Crop health from Sentinel-2 for several fields",
+            Creation = DateTime.UtcNow,
+            Modified = DateTime.UtcNow,
+            RasterDpi = 150,
+        };
+        using (var doc = SKDocument.CreatePdf(ms, meta))
+        {
+            var page = new PageWriter(doc, text, rtl, w, withResult[0].Result!);
+            page.Header(mw.Title, string.Format(CultureInfo.InvariantCulture, mw.Subtitle, m.Fields.Count, m.TotalAreaHectares.ToString("0.0", CultureInfo.InvariantCulture)));
+            page.Summary(rtl ? m.HeadlineAr : m.HeadlineEn, [mw.Order]);
+            page.Ranking(m, mw);
+            foreach (var f in withResult)
+            {
+                var r = f.Result!;
+                page.StartField(r);
+                page.Header(title: r.FieldName, subtitle: string.Format(CultureInfo.InvariantCulture, mw.RankOf, f.Rank, m.Fields.Count));
+                page.Summary(rtl ? r.Summary.HeadlineAr : r.Summary.HeadlineEn, rtl ? r.Summary.DetailsAr : r.Summary.DetailsEn);
+                page.MapAndFacts();
+                page.Classes();
+            }
+            page.Finish();
+            doc.Close();
+        }
+        return ms.ToArray();
+    }
+
+    private static SKColor StatusColor(string? status) => status switch
+    {
+        "weak" => new SKColor(0xf1, 0xa3, 0x40),
+        "moderate" => new SKColor(0xa6, 0xd9, 0x6a),
+        "good" => new SKColor(0x1a, 0x98, 0x50),
+        "bare" => new SKColor(0xb3, 0x58, 0x06),
+        _ => new SKColor(0xb9, 0xc4, 0xba),
+    };
+
+    private sealed class PageWriter(SKDocument doc, BidiText text, bool rtl, Words w, AnalysisResult first)
+    {
+        private AnalysisResult r = first;
         private SKCanvas? _c;
         private float _y;
         private int _page;
@@ -102,18 +170,94 @@ public static class PdfReport
         // Start edge: right in Arabic, left in English.
         private float StartX => rtl ? PageW - Margin : Margin;
 
-        private void Text(string s, float size, SKColor color, bool bold = false, float indent = 0)
+        private void Text(string s, float size, SKColor color, bool bold = false, float indent = 0, bool? dir = null)
         {
             foreach (var line in text.Wrap(s, Width - indent, size, bold))
             {
                 Need(size * 1.6f);
                 _y += size * 1.35f;
-                text.Draw(C, line, rtl ? StartX - indent : StartX + indent, _y, size, color, bold, alignRight: rtl, rtl: rtl);
+                text.Draw(C, line, rtl ? StartX - indent : StartX + indent, _y, size, color, bold, alignRight: rtl, rtl: dir ?? rtl);
                 _y += size * 0.25f;
             }
         }
 
-        public void Header()
+        /// <summary>Ends the page and starts a new one for another field; the footer of each page credits its own image.</summary>
+        public void StartField(AnalysisResult next)
+        {
+            if (_c is not null) NewPage();
+            r = next;
+        }
+
+        public void Ranking(MultiFieldResult m, MultiWords mw)
+        {
+            // Column widths from the start edge (right in Arabic): # | field | area | date | NDVI | weak | status.
+            float[] widths = [22, 148, 79, 72, 46, 60, 88];
+            string[] heads = [mw.Rank, mw.Field, mw.Area, mw.Date, mw.Ndvi, mw.Weak, mw.Status];
+            float RowX(int col) => widths.Take(col).Sum();
+            float X(int col) => rtl ? PageW - Margin - RowX(col) : Margin + RowX(col);
+            const float rowH = 18;
+
+            void Cells(string[] cells, bool head, SKColor? dot)
+            {
+                Need(rowH + 4);
+                var c = C;
+                float base_ = _y + 12.5f;
+                for (int i = 0; i < cells.Length; i++)
+                {
+                    string s = cells[i];
+                    float max = widths[i] - 6;
+                    var lines = text.Wrap(s, max, 9, head);
+                    if (lines.Count > 1) s = lines[0].TrimEnd() + "…";
+                    float x = X(i);
+                    if (i == cells.Length - 1 && dot is { } d)
+                    {
+                        using var dp = new SKPaint { Color = d, IsAntialias = true };
+                        c.DrawCircle(rtl ? x - 4 : x + 4, base_ - 3, 3.5f, dp);
+                        x = rtl ? x - 12 : x + 12;
+                    }
+                    // Numbers read left to right in both languages; a field name takes the direction of its own words.
+                    bool? dir = head || i == cells.Length - 1 ? rtl : i == 1 ? null : false;
+                    text.Draw(c, s, x, base_, 9, head ? Muted : Ink, head, alignRight: rtl, rtl: dir);
+                }
+                _y += rowH;
+                using var lp = new SKPaint { Color = Line, StrokeWidth = 0.6f };
+                c.DrawLine(Margin, _y, PageW - Margin, _y, lp);
+            }
+
+            Cells(heads, head: true, dot: null);
+            foreach (var f in m.Fields)
+            {
+                var r0 = f.Result;
+                string status = r0?.Summary.Status switch
+                {
+                    "weak" => mw.Weak_, "moderate" => mw.Moderate, "good" => mw.Good, "bare" => mw.Bare, _ => mw.NoImage,
+                };
+                Cells(
+                [
+                    f.Rank.ToString(CultureInfo.InvariantCulture),
+                    f.Field.Name,
+                    f.Field.AreaHectares().ToString("0.0", CultureInfo.InvariantCulture),
+                    r0?.Scene.Datetime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "–",
+                    r0?.Ndvi.Mean.ToString("0.00", CultureInfo.InvariantCulture) ?? "–",
+                    r0 is null ? "–" : Pct.Of(r0.Classes.First(c => c.Key == "weak").Share),
+                    status,
+                ], head: false, dot: StatusColor(r0?.Summary.Status));
+            }
+            _y += 10;
+
+            var failed = m.Fields.Where(f => f.Result is null).ToList();
+            if (failed.Count > 0)
+            {
+                Text(mw.NoResultTitle, 11, Ink, bold: true);
+                foreach (var f in failed)
+                {
+                    Text(f.Field.Name, 9, Ink, bold: true, indent: 6);
+                    Text(f.Error ?? "", 9, Muted, indent: 6, dir: false); // the reason is in English
+                }
+            }
+        }
+
+        public void Header(string? title = null, string? subtitle = null)
         {
             Need(90);
             var c = C;
@@ -121,9 +265,9 @@ public static class PdfReport
             c.DrawRect(0, 0, PageW, 6, bar);
             _y += 22;
             text.Draw(c, "FarmSat", rtl ? Margin : PageW - Margin, _y, 13, Green, bold: true, alignRight: !rtl, rtl: false);
-            text.Draw(c, w.Title, StartX, _y, 20, Ink, bold: true, alignRight: rtl, rtl: rtl);
+            text.Draw(c, title ?? w.Title, StartX, _y, 20, Ink, bold: true, alignRight: rtl, rtl: rtl);
             _y += 22;
-            text.Draw(c, $"{w.Field}: {r.FieldName}", StartX, _y, 11, Muted, alignRight: rtl, rtl: rtl);
+            text.Draw(c, subtitle ?? $"{w.Field}: {r.FieldName}", StartX, _y, 11, Muted, alignRight: rtl, rtl: rtl);
             _y += 12;
 
             // The notice stays in English in every language.
@@ -148,8 +292,9 @@ public static class PdfReport
             float top = _y;
             float mapX = rtl ? PageW - Margin - box : Margin;
 
-            using var tc = SKBitmap.Decode(r.TrueColorPng);
             using var nd = SKBitmap.Decode(r.NdviPng);
+            // Some images come without a true colour picture: draw NDVI alone over a plain frame then.
+            using var tc = r.TrueColorPng.Length > 0 ? SKBitmap.Decode(r.TrueColorPng) : new SKBitmap(nd.Width, nd.Height);
             float scale = Math.Min(box / tc.Width, box / tc.Height);
             var dst = SKRect.Create(mapX + (box - tc.Width * scale) / 2, top + (box - tc.Height * scale) / 2, tc.Width * scale, tc.Height * scale);
             using var frame = new SKPaint { Color = new SKColor(0xf4, 0xf7, 0xf4) };
