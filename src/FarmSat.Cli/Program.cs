@@ -11,7 +11,7 @@ static class Cli
 {
     private const string Help = """
     FarmSat 0.1 (work in progress, not for production use)
-    Satellite image + crop health (NDVI, SAVI) for a farm field, from free Sentinel-2 data.
+    Satellite image + crop health (NDVI, SAVI), moisture (NDMI) and open water (NDWI) for a farm field, from free Sentinel-2 data.
 
     Usage:
       farmsat check --geojson field.geojson [options]
@@ -30,7 +30,7 @@ static class Cli
       --source <name>       auto | earth-search | aws-bucket | demo (default: auto)
       --name <text>         Field name for the report
 
-    check writes: truecolor.png, ndvi.png, savi.png, ndmi.png, ndvi.tif, report.json, report.md, report.html
+    check writes: truecolor.png, ndvi.png, savi.png, ndmi.png, ndwi.png, ndvi.tif, report.json, report.md, report.html
     trend writes: trend.json, trend.csv (one row per clear image) and prints any health alerts.
                   --fail-on-alert exits with code 5 when a warning or high alert fires (for cron jobs).
     report writes: report.pdf (Arabic by default, --lang en for English) with the map, the numbers,
@@ -95,7 +95,8 @@ static class Cli
             Console.WriteLine($"Image: {result.Scene.Datetime:yyyy-MM-dd} {result.Scene.Id} ({result.Scene.Source})");
             Console.WriteLine($"Cloud over field: {Pct.Of(result.FieldCloudFraction)}, clear pixels: {Pct.Of(result.ValidFraction)}");
             Console.WriteLine($"NDVI mean {result.Ndvi.Mean:0.00}, SAVI mean {result.Savi.Mean:0.00}" +
-                (result.Ndmi is { } m ? $", NDMI (moisture) mean {m.Mean:0.00}" : ""));
+                (result.Ndmi is { } m ? $", NDMI (moisture) mean {m.Mean:0.00}" : "") +
+                (result.WaterShare is { } ws ? $", open water {Pct.Of(ws)}" : ""));
             Console.WriteLine(result.Summary.HeadlineEn);
             foreach (var d in result.Summary.DetailsEn) Console.WriteLine($"  - {d}");
             foreach (var w in result.Warnings) Console.WriteLine($"Warning: {w}");

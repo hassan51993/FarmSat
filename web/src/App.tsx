@@ -19,6 +19,7 @@ export default function App() {
     { key: 'ndvi', label: 'NDVI' },
     { key: 'savi', label: 'SAVI' },
     { key: 'ndmi', label: t.ndmi },
+    { key: 'ndwi', label: t.ndwi },
     { key: 'trueColor', label: t.trueColor },
     { key: 'change', label: t.layerChange },
   ];
@@ -59,11 +60,12 @@ export default function App() {
   const field = result?.field ?? (mode === 'draw' ? drawn : null);
   const ready = mode === 'draw' ? !!drawn : !!circle;
 
-  const layers = LAYERS.filter((l) => (l.key !== 'ndmi' || !!result?.images.ndmi) && (l.key !== 'change' || !!cmp));
-  const shown: LayerKey = (layer === 'ndmi' && !result?.images.ndmi) || (layer === 'change' && !cmp) ? 'ndvi' : layer;
+  const has = (k: LayerKey) => (k === 'ndmi' ? !!result?.images.ndmi : k === 'ndwi' ? !!result?.images.ndwi : k === 'change' ? !!cmp : true);
+  const layers = LAYERS.filter((l) => has(l.key));
+  const shown: LayerKey = has(layer) ? layer : 'ndvi';
   const overlay: Overlay | null = result
     ? {
-        url: shown === 'change' ? cmp!.changeImage : result.images[shown] ?? result.images.ndvi,
+        url: shown === 'change' ? cmp!.changeImage : (result.images[shown as keyof typeof result.images] ?? result.images.ndvi),
         bounds: [
           [result.report.imageBounds.south, result.report.imageBounds.west],
           [result.report.imageBounds.north, result.report.imageBounds.east],
@@ -259,6 +261,8 @@ export default function App() {
               ? <Legend legend={cmp.changeLegend} low={t.legendLoss} high={t.legendGain} midLabel={t.legendSame} />
               : shown === 'ndmi' && r.moistureLegend
                 ? <Legend legend={r.moistureLegend} low={t.legendDry} high={t.legendWet} />
+              : shown === 'ndwi' && r.waterLegend
+                ? <Legend legend={r.waterLegend} low={t.legendLand} high={t.legendWater} />
                 : shown !== 'trueColor' && <Legend legend={r.legend} low={t.legendLow} high={t.legendHigh} />}
 
             <div className="classes">
@@ -280,6 +284,7 @@ export default function App() {
                 <tr><td>{t.ndviMean}</td><td dir="ltr">{num(r.ndvi.mean)}</td></tr>
                 <tr><td>{t.saviMean}</td><td dir="ltr">{num(r.savi.mean)}</td></tr>
                 {r.ndmi && <tr><td>{t.ndmiMean}</td><td dir="ltr" data-testid="ndmi">{num(r.ndmi.mean)}</td></tr>}
+                {r.waterShare != null && <tr><td>{t.waterShare}</td><td dir="ltr" data-testid="water">{pct(r.waterShare)}</td></tr>}
                 <tr><td>{t.source}</td><td dir="ltr">{r.scene.source} · {r.scene.id}</td></tr>
               </tbody>
             </table>

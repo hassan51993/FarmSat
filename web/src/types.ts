@@ -14,6 +14,8 @@ export type Report = {
   ndvi: IndexStats;
   savi: IndexStats;
   ndmi?: IndexStats | null;
+  ndwi?: IndexStats | null;
+  waterShare?: number | null;
   classes: { key: string; labelAr: string; labelEn: string; share: number; color: string }[];
   summary: { status: string; headlineAr: string; headlineEn: string; detailsAr: string[]; detailsEn: string[] };
   imageBounds: { west: number; south: number; east: number; north: number };
@@ -21,19 +23,20 @@ export type Report = {
   warnings: string[];
   legend: { value: number; color: string }[];
   moistureLegend?: { value: number; color: string }[];
+  waterLegend?: { value: number; color: string }[];
 };
 
 export type AnalyzeResponse = {
   report: Report;
   field: Geometry;
-  images: { trueColor: string; ndvi: string; savi: string; ndmi?: string | null };
+  images: { trueColor: string; ndvi: string; savi: string; ndmi?: string | null; ndwi?: string | null };
 };
 
 export type AnalyzeRequest =
   | { geometry: Geometry; days?: number; maxCloud?: number; source?: string; name?: string }
   | { lat: number; lon: number; radiusMeters: number; days?: number; maxCloud?: number; source?: string; name?: string };
 
-export type LayerKey = 'ndvi' | 'savi' | 'ndmi' | 'trueColor' | 'change';
+export type LayerKey = 'ndvi' | 'savi' | 'ndmi' | 'ndwi' | 'trueColor' | 'change';
 
 export type FieldsRequest = { geoJson?: unknown; kml?: string; days?: number; maxCloud?: number; source?: string };
 

@@ -14,7 +14,8 @@ namespace FarmSat.Core.Sources;
 /// The images sit on a fixed calendar counted back from <paramref name="present"/> (default: today, UTC), so every
 /// search window, including the narrow ones a two-date comparison uses, sees the same images.
 /// </remarks>
-public sealed class DemoImageSource(RangeReaderFactory readers, DateOnly? present = null) : IImageSource
+/// With <paramref name="pond"/>, a small pond of open water sits in the south-west of the field (for NDWI).
+public sealed class DemoImageSource(RangeReaderFactory readers, DateOnly? present = null, bool pond = false) : IImageSource
 {
     private readonly DateOnly _present = present ?? DateOnly.FromDateTime(DateTime.UtcNow);
     /// <summary>The crop grows over this many days before the present.</summary>
@@ -48,6 +49,8 @@ public sealed class DemoImageSource(RangeReaderFactory readers, DateOnly? presen
             int i = y * w + x;
             if (!field.Contains(p.Lon, p.Lat)) continue;
             kind[i] = (byte)(e > cE + halfW * 0.25 && n > cN + halfH * 0.25 ? 2 : 1);
+            double pe = e - (cE - halfW * 0.45), pn = n - (cN - halfH * 0.45);
+            if (pond && pe * pe + pn * pn < Math.Pow(halfW * 0.2, 2)) kind[i] = 3;
             ripple[i] = (float)(0.03 * Math.Sin(e / 60) * Math.Cos(n / 60));
         }
 
@@ -75,21 +78,24 @@ public sealed class DemoImageSource(RangeReaderFactory readers, DateOnly? presen
 
             var red = new ushort[w * h];
             var nir = new ushort[w * h];
+            var green = new ushort[w * h];
             var swir = new ushort[w / 2 * (h / 2)];
             var rgb = newest ? new ushort[w * h * 3] : null;
             for (int i = 0; i < w * h; i++)
             {
-                double rr, nn;
-                if (kind[i] == 0) { rr = 0.30; nn = 0.36; }                                   // sand
-                else if (kind[i] == 2 && newest) { rr = 0.15; nn = 0.23; }                    // the weak patch
-                else { rr = 0.10 - 0.05 * g; nn = 0.20 + 0.16 * g + ripple[i] * g; }         // growing crop
+                double rr, nn, gg;
+                if (kind[i] == 0) { rr = 0.30; nn = 0.36; gg = 0.24; }                         // sand
+                else if (kind[i] == 3) { rr = 0.03; nn = 0.02; gg = 0.06; }                    // open water
+                else if (kind[i] == 2 && newest) { rr = 0.15; nn = 0.23; gg = 0.12; }          // the weak patch
+                else { rr = 0.10 - 0.05 * g; nn = 0.20 + 0.16 * g + ripple[i] * g; gg = 0.09 - 0.02 * g; } // growing crop
                 red[i] = Dn(rr);
                 nir[i] = Dn(nn);
+                green[i] = Dn(gg);
                 // SWIR (20 m, every other pixel): wet canopy is dark in SWIR, dry sand and the weak patch are bright.
                 int x = i % w, y = i / w;
                 if (x % 2 == 0 && y % 2 == 0 && x / 2 < w / 2 && y / 2 < h / 2)
                 {
-                    double ss = kind[i] == 0 ? 0.45 : kind[i] == 2 && newest ? 0.32 : 0.30 - 0.15 * g;
+                    double ss = kind[i] == 0 ? 0.45 : kind[i] == 3 ? 0.01 : kind[i] == 2 && newest ? 0.32 : 0.30 - 0.15 * g;
                     swir[y / 2 * (w / 2) + x / 2] = Dn(ss);
                 }
                 if (rgb is null) continue;
@@ -108,12 +114,14 @@ public sealed class DemoImageSource(RangeReaderFactory readers, DateOnly? presen
             string key = $"{id}_{minE:0}_{maxN:0}_{w}x{h}";
             readers.RegisterMemory($"memory://{key}/red", CogWriter.Write(red, w, h, 1, 16, minE, maxN, 10, epsg));
             readers.RegisterMemory($"memory://{key}/nir", CogWriter.Write(nir, w, h, 1, 16, minE, maxN, 10, epsg));
+            readers.RegisterMemory($"memory://{key}/green", CogWriter.Write(green, w, h, 1, 16, minE, maxN, 10, epsg));
             readers.RegisterMemory($"memory://{key}/scl", CogWriter.Write(scl, sw, sh, 1, 8, minE, maxN, 20, epsg));
             readers.RegisterMemory($"memory://{key}/swir16", CogWriter.Write(swir, sw, sh, 1, 16, minE, maxN, 20, epsg));
             var assets = new Dictionary<string, StacAsset>
             {
                 ["red"] = new($"memory://{key}/red", 0.0001, -0.1),
                 ["nir"] = new($"memory://{key}/nir", 0.0001, -0.1),
+                ["green"] = new($"memory://{key}/green", 0.0001, -0.1),
                 ["scl"] = new($"memory://{key}/scl"),
                 ["swir16"] = new($"memory://{key}/swir16", 0.0001, -0.1),
             };

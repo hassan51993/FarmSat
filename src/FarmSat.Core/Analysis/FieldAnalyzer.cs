@@ -80,6 +80,29 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
             if (ndmi.Any(v => !float.IsNaN(v)))
                 result = result with { Ndmi = Stats(ndmi), NdmiPng = RenderIndex(grid, ndmi, ColorRamp.Moisture) };
         }
+
+        // Open water (NDWI) uses the 10 m green band.
+        if (item.Assets.TryGetValue("green", out var greenAsset))
+        {
+            var green = await ReadSampledAsync(greenAsset, item, grid, ct).ConfigureAwait(false);
+            if (offsetFixed) greenAsset = greenAsset with { Offset = 0 };
+            var ndwi = ComputeNdwi(grid, scl, green, nir, greenAsset, nirAsset);
+            int clear = ndwi.Count(v => !float.IsNaN(v));
+            if (clear > 0)
+            {
+                double water = (double)ndwi.Count(v => v > Indices.WaterThreshold) / clear;
+                result = result with { Ndwi = Stats(ndwi), NdwiPng = RenderIndex(grid, ndwi, ColorRamp.Water), WaterShare = Math.Round(water, 4) };
+                if (water >= 0.01)
+                    result = result with
+                    {
+                        Summary = result.Summary with
+                        {
+                            DetailsAr = [.. result.Summary.DetailsAr, $"فيه ميه مكشوفة على حوالي {Pct.Of(water)} من الأرض: ممكن ميه ري واقفة أو بركة."],
+                            DetailsEn = [.. result.Summary.DetailsEn, $"Open water covers about {Pct.Of(water)} of the field: standing irrigation water or a pond."],
+                        },
+                    };
+            }
+        }
         return result;
     }
 
@@ -161,6 +184,21 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
             valid++;
         }
         return (ndvi, savi, inside, valid);
+    }
+
+    private static float[] ComputeNdwi(OutputGrid grid, SceneSample scl, SampledBand green, SampledBand nir, StacAsset greenAsset, StacAsset nirAsset)
+    {
+        var ndwi = new float[grid.Width * grid.Height];
+        Array.Fill(ndwi, float.NaN);
+        for (int i = 0; i < ndwi.Length; i++)
+        {
+            if (!grid.Inside[i]) continue;
+            ushort gv = green.Values[i], n = nir.Values[i];
+            if (gv == greenAsset.Nodata || n == nirAsset.Nodata || Indices.IsSclInvalid(scl.Values[i])) continue;
+            double v = Indices.Ndwi(gv * greenAsset.Scale + greenAsset.Offset, n * nirAsset.Scale + nirAsset.Offset);
+            if (!double.IsNaN(v)) ndwi[i] = (float)Math.Clamp(v, -1, 1);
+        }
+        return ndwi;
     }
 
     private static float[] ComputeNdmi(OutputGrid grid, SceneSample scl, SampledBand nir, SampledBand swir, StacAsset nirAsset, StacAsset swirAsset)

@@ -53,6 +53,11 @@ public sealed record AnalysisResult(
     IReadOnlyList<string>? Notes = null,
     /// <summary>Moisture index; missing when the scene has no SWIR band.</summary>
     IndexStats? Ndmi = null,
-    byte[]? NdmiPng = null);
+    byte[]? NdmiPng = null,
+    /// <summary>Open-water index; missing when the scene has no green band.</summary>
+    IndexStats? Ndwi = null,
+    byte[]? NdwiPng = null,
+    /// <summary>Share of the clear field with NDWI above <see cref="Indices.WaterThreshold"/>.</summary>
+    double? WaterShare = null);
 
 public sealed class NoImageFoundException(string message) : Exception(message);

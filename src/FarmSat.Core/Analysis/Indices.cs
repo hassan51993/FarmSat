@@ -1,6 +1,6 @@
 namespace FarmSat.Core.Analysis;
 
-public enum VegetationIndex { Ndvi, Savi, Ndmi }
+public enum VegetationIndex { Ndvi, Savi, Ndmi, Ndwi }
 
 public static class Indices
 {
@@ -17,6 +17,16 @@ public static class Indices
         double d = nir + red + l;
         return d <= 0 ? double.NaN : (1 + l) * (nir - red) / d;
     }
+
+    /// <summary>NDWI = (Green - NIR) / (Green + NIR) (McFeeters): above about 0.2 is open water; crops and soil are below 0.</summary>
+    public static double Ndwi(double green, double nir)
+    {
+        double d = green + nir;
+        return d <= 0 ? double.NaN : (green - nir) / d;
+    }
+
+    /// <summary>Above this NDWI a pixel counts as open water. Kept high so wet soil and young crop do not count.</summary>
+    public const double WaterThreshold = 0.2;
 
     /// <summary>NDMI = (NIR - SWIR1) / (NIR + SWIR1): water in the leaves. Low or negative means dry soil or a thirsty crop.</summary>
     public static double Ndmi(double nir, double swir)
@@ -93,6 +103,15 @@ public static class ColorRamp
         (0.15, 199, 234, 229),
         (0.30, 90, 180, 172),
         (0.50, 1, 102, 94),
+    ]);
+
+    /// <summary>NDWI: land is a pale sand colour, open water is blue (0.2 and up), so the water stands out.</summary>
+    public static readonly Ramp Water = new(
+    [
+        (-0.60, 236, 230, 214),
+        (0.00, 222, 235, 247),
+        (0.20, 107, 174, 214),
+        (0.50, 8, 69, 148),
     ]);
 
     public static (byte R, byte G, byte B) For(double v) => Vegetation.For(v);

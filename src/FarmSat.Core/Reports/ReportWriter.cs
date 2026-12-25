@@ -40,6 +40,8 @@ public static class ReportWriter
         ndvi = r.Ndvi,
         savi = r.Savi,
         ndmi = r.Ndmi,
+        ndwi = r.Ndwi,
+        waterShare = r.WaterShare,
         classes = r.Classes.Select(c => new { c.Key, c.LabelAr, c.LabelEn, share = Math.Round(c.Share, 3), c.Color }),
         summary = r.Summary,
         imageBounds = new { west = r.ImageBounds.MinLon, south = r.ImageBounds.MinLat, east = r.ImageBounds.MaxLon, north = r.ImageBounds.MaxLat },
@@ -48,6 +50,7 @@ public static class ReportWriter
         notes = r.Notes ?? [],
         legend = ColorRamp.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
         moistureLegend = ColorRamp.Moisture.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
+        waterLegend = ColorRamp.Water.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
     };
 
     public static string AttributionFor(TrendResult t) => t.Source == "demo"
@@ -107,7 +110,7 @@ public static class ReportWriter
 
     public static string FieldsCsv(MultiFieldResult m)
     {
-        var sb = new System.Text.StringBuilder("rank,name,area_ha,status,image_date,cloud_over_field,ndvi_mean,ndvi_median,ndmi_mean,weak_share,bare_share,error\n");
+        var sb = new System.Text.StringBuilder("rank,name,area_ha,status,image_date,cloud_over_field,ndvi_mean,ndvi_median,ndmi_mean,weak_share,bare_share,water_share,error\n");
         static string Q(string s) => s.Contains(',') || s.Contains('"') ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
         string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
         foreach (var f in m.Fields)
@@ -115,8 +118,8 @@ public static class ReportWriter
             var r = f.Result;
             sb.Append(CultureInfo.InvariantCulture, $"{f.Rank},{Q(f.Field.Name)},{F(f.Field.AreaHectares())},");
             sb.Append(r is null
-                ? $",,,,,,,,{Q(f.Error ?? "")}\n"
-                : $"{r.Summary.Status},{r.Scene.Datetime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)},{F(r.FieldCloudFraction)},{F(r.Ndvi.Mean)},{F(r.Ndvi.Median)},{(r.Ndmi is { } n ? F(n.Mean) : "")},{F(r.Classes.First(c => c.Key == "weak").Share)},{F(r.Classes.First(c => c.Key == "bare").Share)},\n");
+                ? $",,,,,,,,,{Q(f.Error ?? "")}\n"
+                : $"{r.Summary.Status},{r.Scene.Datetime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)},{F(r.FieldCloudFraction)},{F(r.Ndvi.Mean)},{F(r.Ndvi.Median)},{(r.Ndmi is { } n ? F(n.Mean) : "")},{F(r.Classes.First(c => c.Key == "weak").Share)},{F(r.Classes.First(c => c.Key == "bare").Share)},{(r.WaterShare is { } ws ? F(ws) : "")},\n");
         }
         return sb.ToString();
     }
@@ -161,6 +164,7 @@ public static class ReportWriter
         File.WriteAllBytes(Path.Combine(folder, "ndvi.png"), r.NdviPng);
         File.WriteAllBytes(Path.Combine(folder, "savi.png"), r.SaviPng);
         if (r.NdmiPng is not null) File.WriteAllBytes(Path.Combine(folder, "ndmi.png"), r.NdmiPng);
+        if (r.NdwiPng is not null) File.WriteAllBytes(Path.Combine(folder, "ndwi.png"), r.NdwiPng);
         File.WriteAllBytes(Path.Combine(folder, "ndvi.tif"), NdviGeoTiff(r));
         File.WriteAllText(Path.Combine(folder, "report.json"), JsonSerializer.Serialize(ToJsonModel(r), Json));
         File.WriteAllText(Path.Combine(folder, "report.md"), Markdown(r));
@@ -221,7 +225,7 @@ public static class ReportWriter
             foreach (var w in r.Warnings) sb.AppendLine($"- {w}");
         }
         sb.AppendLine();
-        sb.AppendLine("![True colour](truecolor.png) ![NDVI](ndvi.png) ![SAVI](savi.png)" + (r.NdmiPng is null ? "" : " ![NDMI](ndmi.png)"));
+        sb.AppendLine("![True colour](truecolor.png) ![NDVI](ndvi.png) ![SAVI](savi.png)" + (r.NdmiPng is null ? "" : " ![NDMI](ndmi.png)") + (r.NdwiPng is null ? "" : " ![NDWI](ndwi.png)"));
         sb.AppendLine();
         sb.AppendLine(AttributionFor(r) + ".");
         return sb.ToString();
@@ -255,6 +259,7 @@ public static class ReportWriter
         <figure><img src="ndvi.png" alt="NDVI"><figcaption>NDVI</figcaption></figure>
         <figure><img src="savi.png" alt="SAVI"><figcaption>SAVI</figcaption></figure>
         {{(r.NdmiPng is null ? "" : "<figure><img src=\"ndmi.png\" alt=\"NDMI\"><figcaption>NDMI (moisture)</figcaption></figure>")}}
+        {{(r.NdwiPng is null ? "" : "<figure><img src=\"ndwi.png\" alt=\"NDWI\"><figcaption>NDWI (open water)</figcaption></figure>")}}
         </div>
         <p class="legend" dir="ltr">{{legend}}</p>
         <table>{{classes}}</table>

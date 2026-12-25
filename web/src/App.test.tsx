@@ -168,6 +168,24 @@ describe('map flow', () => {
     expect(screen.getByTestId('ndmi').textContent).toBe('0.31');
   });
 
+  it('offers the open water (NDWI) layer and its share when the image has a green band', async () => {
+    const withNdwi = {
+      ...response,
+      report: { ...response.report, ndwi: { mean: -0.5, median: -0.55, min: -0.7, max: 0.5, p10: -0.65, p90: 0.1 }, waterShare: 0.04,
+        waterLegend: [{ value: -0.6, color: '#ece6d6' }, { value: 0, color: '#deebf7' }, { value: 0.5, color: '#084594' }] },
+      images: { ...response.images, ndwi: png },
+    };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(withNdwi), { status: 200 }));
+    render(<App />);
+    expect(screen.queryByTestId('layer-ndwi')).toBeNull();
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('layer-ndwi')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('layer-ndwi'));
+    expect(screen.getByTestId('legend').textContent).toContain('water');
+    expect(screen.getByTestId('water').textContent).toBe('4%');
+  });
+
   it('speaks English by default, switches to Arabic, and shows the trend with its alert', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response(JSON.stringify(response), { status: 200 }))

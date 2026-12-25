@@ -30,17 +30,17 @@ public static class PdfReport
 
     private sealed record Words(
         string Title, string Field, string Area, string ImageDate, string Cloud, string NdviMean, string NdviMedian,
-        string SaviMean, string NdmiMean, string Source, string Classes, string MapCaption, string LegendLow, string LegendHigh,
+        string SaviMean, string NdmiMean, string Water, string Source, string Classes, string MapCaption, string LegendLow, string LegendHigh,
         string Trend, string TrendCaption, string Moisture, string NoAlerts, string Alerts, string Generated, string Page);
 
     private static readonly Words Ar = new("تقرير حالة الزرع", "الأرض", "المساحة", "تاريخ الصورة", "سحاب فوق الأرض",
-        "متوسط NDVI", "وسيط NDVI", "متوسط SAVI", "رطوبة الزرع (NDMI)", "المصدر", "توزيع الأرض", "الأرض ملونة حسب NDVI",
+        "متوسط NDVI", "وسيط NDVI", "متوسط SAVI", "رطوبة الزرع (NDMI)", "ميه مكشوفة (NDWI)", "المصدر", "توزيع الأرض", "الأرض ملونة حسب NDVI",
         "رمل", "زرع كثيف", "صحة الزرع على مدار الوقت", "متوسط NDVI لكل صورة واضحة، والمساحة الخضرا الفاتحة هي نص الأرض اللي في النص (80%)",
         "رطوبة الزرع (NDMI) على مدار الوقت",
         "مفيش تنبيهات.", "تنبيهات", "اتعمل بـ FarmSat", "صفحة");
 
     private static readonly Words En = new("Crop health report", "Field", "Area", "Image date", "Cloud over the field",
-        "NDVI mean", "NDVI median", "SAVI mean", "Moisture (NDMI)", "Source", "How the field splits", "The field coloured by NDVI",
+        "NDVI mean", "NDVI median", "SAVI mean", "Moisture (NDMI)", "Open water (NDWI)", "Source", "How the field splits", "The field coloured by NDVI",
         "sand", "dense crop", "Crop health over time", "Median NDVI for each clear image; the light band is the middle 80% of the field",
         "Crop moisture (NDMI) over time",
         "No health alerts.", "Alerts", "Made with FarmSat", "Page");
@@ -333,6 +333,7 @@ public static class PdfReport
                 (w.NdviMedian, r.Ndvi.Median.ToString("0.00", CultureInfo.InvariantCulture)),
                 (w.SaviMean, r.Savi.Mean.ToString("0.00", CultureInfo.InvariantCulture)),
                 (w.NdmiMean, r.Ndmi is { } m ? m.Mean.ToString("0.00", CultureInfo.InvariantCulture) : "–"),
+                (w.Water, r.WaterShare is { } ws ? Pct.Of(ws) : "–"),
                 (w.Source, r.Scene.Source),
             };
             float fy = top + 4;

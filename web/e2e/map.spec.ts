@@ -16,6 +16,8 @@ test('coordinates in, health overlay on the map', async ({ page }) => {
 
   await page.getByTestId('layer-savi').click();
   await expect(page.locator('img.farmsat-overlay')).toHaveCount(1);
+  await page.getByTestId('layer-ndwi').click();
+  await expect(page.getByTestId('water')).toHaveText('0%');
 
   // The printable report downloads as a PDF.
   const download = page.waitForEvent('download');

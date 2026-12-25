@@ -32,6 +32,8 @@ agronomists and developers.
 - **NDVI, SAVI and NDMI layers** on a Leaflet map, with a legend, an opacity slider and a true-colour layer.
   SAVI reads better on bright desert soil and sparse planting; NDMI (moisture) shows which parts of a field are
   dry, from the short-wave infrared band.
+- **Open water (NDWI).** Green and near-infrared show standing water, a pond or a flooded corner, with the share
+  of the field under water. On Lake Qarun (a public lake) it marks 86% of a 700 ha circle as water; on a dry pivot, 0%.
 - **Cloud aware.** Uses the Sentinel-2 scene classification to skip images that are cloudy *over your field*,
   not just cloudy on average.
 - **Crop health and moisture over time.** Every clear image of the last 6 months as a chart: median NDVI or NDMI,
@@ -48,7 +50,7 @@ agronomists and developers.
 - **PDF report in Arabic or English:** the map, the numbers, the health classes, the trend and the alerts,
   one click from the page or `farmsat report`. Arabic is shaped and laid out right to left.
 - **Files for other tools:** `ndvi.tif` (GeoTIFF for QGIS), PNG layers, `report.json`, `report.md`,
-  `report.html`, `trend.csv`, `change.png`, `compare.json`, `fields.csv` and `fields-report.pdf`.
+  `report.html`, `ndwi.png`, `trend.csv`, `change.png`, `compare.json`, `fields.csv` and `fields-report.pdf`.
 - **Works offline** with built-in demo data, for trying it out and for tests.
 
 | NDVI | Moisture (NDMI) | Over time | Arabic |
@@ -123,8 +125,9 @@ name the file `farms.local.geojson` or `*.local.kml`; `.gitignore` already skips
 2. Reads the scene classification layer (20 m) for the field only, and skips cloudy scenes.
 3. Reads red and near-infrared (10 m) with HTTP range requests, resampled onto a Web Mercator grid that Leaflet
    draws as an image overlay.
-4. Computes NDVI = (NIR − Red) / (NIR + Red), SAVI with L = 0.5, and NDMI = (NIR − SWIR1) / (NIR + SWIR1)
-   from the 20 m short-wave infrared band, then the health classes and a summary.
+4. Computes NDVI = (NIR − Red) / (NIR + Red), SAVI with L = 0.5, NDMI = (NIR − SWIR1) / (NIR + SWIR1)
+   from the 20 m short-wave infrared band, and NDWI = (Green − NIR) / (Green + NIR), where above 0.2 counts as
+   open water. Then the health classes and a summary.
 
 ## Data and licences
 
@@ -151,11 +154,12 @@ use, change and share with attribution. Every output carries **"Contains modifie
 ## Roadmap
 
 Done in 0.1: map, NDVI, SAVI and NDMI, cloud-aware image choice, trend over time (health and moisture), alerts, PDF report,
-two-date comparison, several fields at once, English and Arabic.
+two-date comparison, several fields at once, open water (NDWI), English and Arabic.
 
-Next:
+Next (ideas, open for discussion in the issues):
 
-1. NDWI (open water).
+1. Open water in the trend chart and alerts (a corner that floods, or a reservoir that dries out).
+2. Sentinel-1 radar for cloudy weeks, when no optical image is clear.
 
 **Good first issues** (small, well defined, no satellite knowledge needed):
 
