@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import MapView, { type Overlay } from './MapView';
 import Legend from './Legend';
-import TrendChart from './TrendChart';
+import TrendChart, { type Metric } from './TrendChart';
 import { analyze, downloadReport, trend as fetchTrend } from './api';
 import { num, parseLatLon, pct } from './format';
 import { dictionaries, initialLang, saveLang, type Lang } from './i18n';
@@ -36,6 +36,7 @@ export default function App() {
   const [trend, setTrend] = useState<Trend | null>(null);
   const [trendLoading, setTrendLoading] = useState(false);
   const [trendError, setTrendError] = useState<string | null>(null);
+  const [metric, setMetric] = useState<Metric>('ndvi');
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
@@ -262,8 +263,17 @@ export default function App() {
                 {trend.points.length === 0 ? (
                   <p className="hint">{t.trendEmpty}</p>
                 ) : (
-                  <TrendChart points={trend.points} alerts={trend.alerts}
-                    labels={{ median: t.trendMedian, band: t.trendBand, low: t.trendLow, date: t.date, table: t.trendTable, classes: t.classesY }} />
+                  <>
+                    {trend.points.some((p) => p.ndmiMedian != null) && (
+                      <div className="tabs">
+                        <button data-testid="metric-ndvi" className={metric === 'ndvi' ? 'on' : ''} onClick={() => setMetric('ndvi')}>{t.metricNdvi}</button>
+                        <button data-testid="metric-ndmi" className={metric === 'ndmi' ? 'on' : ''} onClick={() => setMetric('ndmi')}>{t.metricNdmi}</button>
+                      </div>
+                    )}
+                    <TrendChart points={trend.points} alerts={trend.alerts} metric={metric}
+                      labels={{ median: t.trendMedian, band: t.trendBand, low: t.trendLow, date: t.date, table: t.trendTable,
+                        moisture: t.trendMoisture, classes: t.classesY, wetness: t.wetness }} />
+                  </>
                 )}
                 <p className="hint">{t.trendSummary(trend.points.length, trend.scenesFound, trend.scenesSkippedForCloud)}</p>
                 {trend.warnings.map((w) => <p className="warn" key={w} dir="ltr">{w}</p>)}

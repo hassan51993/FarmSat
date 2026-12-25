@@ -18,13 +18,16 @@ public class BidiTextTests
         // Read right to left: "الزرع" first, then 73%, then "من الأرض".
         Assert.Equal("R: من الأرض. | L:73% | R:الزرع مغطي حوالي ", Show("الزرع مغطي حوالي 73% من الأرض.", true));
         Assert.Equal("L:2026-12-21 | R:تاريخ ", Show("تاريخ 2026-12-21", true));
+        // Two numbers with an Arabic colon between them stay two numbers.
+        Assert.Equal("R: صورة | L:20 | R::  | L:2026-12-25 | R:لـ ", Show("لـ 2026-12-25: 20 صورة", true));
+        Assert.Equal("L:NDVI 0.52, SAVI 0.38", Show("NDVI 0.52, SAVI 0.38", false));
     }
 
     [Fact]
     public void Brackets_follow_what_they_enclose()
     {
         Assert.Equal("L:Sample pivot (desert road) | R:الأرض: ", Show("الأرض: Sample pivot (desert road)", true));
-        Assert.Equal("L:(0.65) | R:الصحة ", Show("الصحة (0.65)", true));
+        Assert.Equal("R:) | L:0.65 | R:الصحة (", Show("الصحة (0.65)", true)); // brackets mirror in the Arabic runs
     }
 
     [Fact]

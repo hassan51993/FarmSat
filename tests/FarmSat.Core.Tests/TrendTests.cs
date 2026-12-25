@@ -36,6 +36,30 @@ public class TrendTests
         Assert.Equal("low-area-up", alert.Kind);
         Assert.Contains("الجزء الضعيف", alert.MessageAr);
         Assert.True(t.Points[^1].LowShare - t.Points[^2].LowShare >= 0.10);
+
+        // Moisture comes along: dry at the start, wet once the crop is up.
+        Assert.All(t.Points, p => Assert.NotNull(p.NdmiMedian));
+        Assert.True(t.Points[0].NdmiMedian < 0, $"first NDMI {t.Points[0].NdmiMedian}");
+        Assert.True(t.Points[^2].NdmiMedian > 0.3, $"second newest NDMI {t.Points[^2].NdmiMedian}");
+    }
+
+    [Fact]
+    public async Task Moisture_can_be_left_out_to_save_downloads()
+    {
+        var t = await DemoAnalyzer().TrendAsync(Pivot, new TrendOptions { Days = 60, To = To, IncludeMoisture = false });
+        Assert.All(t.Points, p => Assert.Null(p.NdmiMedian));
+    }
+
+    private static TrendPoint W(int day, double ndvi, double ndmi) =>
+        new(To.AddDays(day), $"S{day}", ndvi, ndvi, ndvi - 0.1, ndvi + 0.1, ndvi, 0.05, 1, 0, ndmi, ndmi - 0.1, ndmi + 0.1);
+
+    [Fact]
+    public void A_moisture_drop_is_flagged_even_when_ndvi_holds()
+    {
+        var a = Assert.Single(TrendAlerts.Detect([W(-20, 0.7, 0.40), W(-10, 0.71, 0.38), W(0, 0.7, 0.22)], To));
+        Assert.Equal(("ndmi-drop", "warning"), (a.Kind, a.Severity));
+        Assert.Contains("ري", a.MessageAr);
+        Assert.Equal(0.16, a.Value!.Value, 3);
     }
 
     [Fact]

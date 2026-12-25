@@ -34,10 +34,10 @@ agronomists and developers.
   dry, from the short-wave infrared band.
 - **Cloud aware.** Uses the Sentinel-2 scene classification to skip images that are cloudy *over your field*,
   not just cloudy on average.
-- **Crop health over time.** Every clear image of the last 6 months as a chart: median NDVI, the spread across the
-  field, and the share that is weak or bare.
-- **Simple alerts.** NDVI fell since the last clear image, the weak area grew, health slid below its recent peak,
-  or there has been no clear image for weeks. `farmsat trend --fail-on-alert` exits non-zero for cron jobs.
+- **Crop health and moisture over time.** Every clear image of the last 6 months as a chart: median NDVI or NDMI,
+  the spread across the field, and the share that is weak or bare.
+- **Simple alerts.** NDVI or moisture fell since the last clear image, the weak area grew, health slid below its
+  recent peak, or there has been no clear image for weeks. `farmsat trend --fail-on-alert` exits non-zero for cron jobs.
 - **Plain-language summary** in English and Arabic: how much of the field is planted, how much is weak, and where
   the weakest part is ("north-east").
 - **English and Arabic interface** (right to left), picked from the browser language, one click to switch.
@@ -133,13 +133,13 @@ use, change and share with attribution. Every output carries **"Contains modifie
 
 ## Roadmap
 
-Done in 0.1: map, NDVI, SAVI and NDMI, cloud-aware image choice, trend over time, alerts, PDF report,
+Done in 0.1: map, NDVI, SAVI and NDMI, cloud-aware image choice, trend over time (health and moisture), alerts, PDF report,
 English and Arabic.
 
 Next:
 
-1. Moisture in the trend chart and alerts, and NDWI (open water).
-2. Compare two dates side by side.
+1. Compare two dates side by side.
+2. NDWI (open water).
 3. Several fields at once, from one GeoJSON file.
 
 **Good first issues** (small, well defined, no satellite knowledge needed):

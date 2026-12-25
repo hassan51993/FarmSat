@@ -225,10 +225,19 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
 
                 var n = Stats(ndvi);
                 int low = ndvi.Count(v => !float.IsNaN(v) && v < 0.30);
+                IndexStats? m = null;
+                if (options.IncludeMoisture && item.Assets.TryGetValue("swir16", out var swirAsset))
+                {
+                    var swir = await ReadSampledAsync(swirAsset, item, grid, token).ConfigureAwait(false);
+                    if (fixedOffset) swirAsset = swirAsset with { Offset = 0 };
+                    var ndmi = ComputeNdmi(grid, scl, nir, swir, nirAsset, swirAsset);
+                    if (ndmi.Any(v => !float.IsNaN(v))) m = Stats(ndmi);
+                }
                 points[k] = new TrendPoint(
                     DateOnly.FromDateTime(item.Datetime.UtcDateTime), item.Id,
                     n.Median, n.Mean, n.P10, n.P90, Stats(savi).Median,
-                    Math.Round((double)low / valid, 3), Math.Round((double)valid / inside, 3), Math.Round(scl.CloudFraction, 3));
+                    Math.Round((double)low / valid, 3), Math.Round((double)valid / inside, 3), Math.Round(scl.CloudFraction, 3),
+                    m?.Median, m?.P10, m?.P90);
             }).ConfigureAwait(false);
 
         var series = points.OfType<TrendPoint>().OrderBy(p => p.Date).ToList();

@@ -75,10 +75,11 @@ public static class ReportWriter
     /// <summary>One row per clear image, for a spreadsheet.</summary>
     public static string TrendCsv(TrendResult t)
     {
-        var sb = new StringBuilder("date,scene_id,ndvi_median,ndvi_mean,ndvi_p10,ndvi_p90,savi_median,low_share,valid_fraction,field_cloud_fraction\n");
+        var sb = new StringBuilder("date,scene_id,ndvi_median,ndvi_mean,ndvi_p10,ndvi_p90,savi_median,low_share,valid_fraction,field_cloud_fraction,ndmi_median\n");
         foreach (var p in t.Points)
             sb.AppendLine(string.Join(',', p.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), p.SceneId,
-                F(p.NdviMedian), F(p.NdviMean), F(p.NdviP10), F(p.NdviP90), F(p.SaviMedian), F(p.LowShare), F(p.ValidFraction), F(p.FieldCloudFraction)));
+                F(p.NdviMedian), F(p.NdviMean), F(p.NdviP10), F(p.NdviP90), F(p.SaviMedian), F(p.LowShare), F(p.ValidFraction), F(p.FieldCloudFraction),
+                p.NdmiMedian is { } m ? F(m) : ""));
         return sb.ToString();
         static string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
     }

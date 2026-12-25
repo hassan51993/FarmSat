@@ -46,9 +46,9 @@ td { padding: 5px 0; border-bottom: 1px solid var(--line); }
 .trend .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; }
 .trend .baseline { stroke: #b9c4ba; stroke-width: 1; }
 .trend .axis { font-size: 10px; fill: var(--muted); }
-.trend .band { fill: var(--green); opacity: .15; }
-.trend .line { fill: none; stroke: var(--green); stroke-width: 2; stroke-linejoin: round; }
-.trend .dot { fill: var(--green); stroke: #fbfcfa; stroke-width: 2; }
+.trend .band { fill: var(--series, var(--green)); opacity: .15; }
+.trend .line { fill: none; stroke: var(--series, var(--green)); stroke-width: 2; stroke-linejoin: round; }
+.trend .dot { fill: var(--series, var(--green)); stroke: #fbfcfa; stroke-width: 2; }
 .trend .dot.alert { fill: #c2410c; }
 .trend .crosshair { stroke: var(--muted); stroke-width: 1; }
 .trend .tip { position: absolute; top: 0; transform: translateX(-50%); background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; display: grid; gap: 2px; pointer-events: none; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.08); }

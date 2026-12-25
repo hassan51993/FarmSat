@@ -30,7 +30,7 @@ public sealed class BidiText(SKTypeface regular, SKTypeface bold) : IDisposable
         return false;
     }
 
-    private enum Dir { L, R, N }
+    private enum Dir { L, R, EN, N }
 
     /// <summary>Runs in visual order (left to right on the page). Each run is shaped in its own direction.</summary>
     public static List<(string Text, bool Rtl)> VisualRuns(string text, bool rtlParagraph)
@@ -40,29 +40,40 @@ public sealed class BidiText(SKTypeface regular, SKTypeface bold) : IDisposable
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
-            dirs[i] = IsArabic(c) ? Dir.R : char.IsLetterOrDigit(c) ? Dir.L : Dir.N;
+            dirs[i] = IsArabic(c) ? Dir.R : char.IsDigit(c) ? Dir.EN : char.IsLetter(c) ? Dir.L : Dir.N;
         }
         // Keep number punctuation with its number: "90%", "0.65", "2026-12-21", "12:30".
-        for (int i = 0; i < text.Length; i++)
+        for (int i = 1; i < text.Length; i++)
         {
-            if (dirs[i] != Dir.N || i == 0 || !char.IsDigit(text[i - 1])) continue;
+            if (dirs[i] != Dir.N || dirs[i - 1] != Dir.EN) continue;
             char c = text[i];
             bool nextDigit = i + 1 < text.Length && char.IsDigit(text[i + 1]);
-            if (c == '%' || (c is '.' or ',' or ':' or '-' or '/' && nextDigit)) dirs[i] = Dir.L;
+            if (c == '%' || (c is '.' or ',' or ':' or '-' or '/' && nextDigit)) dirs[i] = Dir.EN;
         }
-        var strong = (Dir[])dirs.Clone();
-        // Neutrals take the direction of the strong characters around them when both sides agree,
-        // otherwise the paragraph direction.
+
         var para = rtlParagraph ? Dir.R : Dir.L;
+        // For placing neutrals, a number counts as the direction of the last letter before it (W7 in the Unicode
+        // algorithm): between Arabic words, "2026-12-25: 20" is two numbers and an Arabic colon, not one Latin run.
+        var eff = new Dir[text.Length];
+        var lastLetter = para;
         for (int i = 0; i < text.Length; i++)
         {
-            if (dirs[i] != Dir.N) continue;
+            if (dirs[i] is Dir.L or Dir.R) lastLetter = dirs[i];
+            eff[i] = dirs[i] == Dir.EN ? lastLetter : dirs[i];
+        }
+
+        // Neutrals take the direction of the strong characters around them when both sides agree,
+        // otherwise the paragraph direction.
+        var resolved = (Dir[])eff.Clone();
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (eff[i] != Dir.N) continue;
             int j = i;
-            while (j < text.Length && dirs[j] == Dir.N) j++;
-            var before = i > 0 ? dirs[i - 1] : para;
-            var after = j < text.Length ? dirs[j] : para;
-            var resolved = before == after ? before : para;
-            for (int k = i; k < j; k++) dirs[k] = resolved;
+            while (j < text.Length && eff[j] == Dir.N) j++;
+            var before = i > 0 ? eff[i - 1] : para;
+            var after = j < text.Length ? eff[j] : para;
+            var d = before == after ? before : para;
+            for (int k = i; k < j; k++) resolved[k] = d;
             i = j - 1;
         }
 
@@ -75,19 +86,23 @@ public sealed class BidiText(SKTypeface regular, SKTypeface bold) : IDisposable
             {
                 int o = open.Pop();
                 bool hasL = false, hasR = false;
-                for (int k = o + 1; k < i; k++) { hasL |= strong[k] == Dir.L; hasR |= strong[k] == Dir.R; }
+                for (int k = o + 1; k < i; k++) { hasL |= eff[k] == Dir.L; hasR |= eff[k] == Dir.R; }
                 var d = hasL && !hasR ? Dir.L : hasR && !hasL ? Dir.R : para;
-                dirs[o] = d;
-                dirs[i] = d;
+                resolved[o] = d;
+                resolved[i] = d;
             }
         }
+
+        // Numbers always read left to right inside their run.
+        var final = new bool[text.Length];
+        for (int i = 0; i < text.Length; i++) final[i] = dirs[i] != Dir.EN && resolved[i] == Dir.R;
 
         var runs = new List<(string, bool)>();
         int start = 0;
         for (int i = 1; i <= text.Length; i++)
         {
-            if (i < text.Length && dirs[i] == dirs[start]) continue;
-            runs.Add((text[start..i], dirs[start] == Dir.R));
+            if (i < text.Length && final[i] == final[start]) continue;
+            runs.Add((text[start..i], final[start]));
             start = i;
         }
         if (rtlParagraph) runs.Reverse();

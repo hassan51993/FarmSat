@@ -36,6 +36,12 @@ public static class TrendAlerts
                 $"Crop health fell: median NDVI is {N(last.NdviMedian)}, down from {N(prev.NdviMedian)} on {D(prev.Date)}. {CheckEn}",
                 Math.Round(drop, 3)));
 
+        if (last.NdmiMedian is { } wetNow && prev.NdmiMedian is { } wetBefore && wetBefore - wetNow >= t.NdmiDrop)
+            alerts.Add(new("ndmi-drop", "warning", last.Date,
+                $"رطوبة الزرع قلّت: NDMI بقى {N(wetNow)} بعد ما كان {N(wetBefore)} في {D(prev.Date)}. ممكن الأرض محتاجة ري، أو الزرع بيتحصد. الأحسن تبص على الأرض.",
+                $"Crop moisture fell: median NDMI is {N(wetNow)}, down from {N(wetBefore)} on {D(prev.Date)}. The field may need water, or it is being harvested; worth a look.",
+                Math.Round(wetBefore - wetNow, 3)));
+
         double rise = last.LowShare - prev.LowShare;
         if (rise >= t.LowShareRise)
             alerts.Add(new("low-area-up", "warning", last.Date,

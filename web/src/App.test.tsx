@@ -70,6 +70,22 @@ describe('map flow', () => {
     expect(screen.queryByTestId('layer-ndmi')).toBeNull();
   });
 
+  it('switches the trend to moisture when the points carry NDMI', async () => {
+    const wet = { trend: { ...trendResponse.trend, alerts: [], points: trendResponse.trend.points.map((p, i) => ({ ...p, ndmiMedian: 0.3 - i * 0.1, ndmiP10: 0.1, ndmiP90: 0.4 })) } };
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(response), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(wet), { status: 200 }));
+    render(<App />);
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('trend')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('trend'));
+    await waitFor(() => expect(screen.getByTestId('metric-ndmi')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('metric-ndmi'));
+    expect(screen.getByTestId('trend-chart-ndmi').textContent).toContain('wet');
+    expect(screen.queryByTestId('trend-chart-ndvi')).toBeNull();
+  });
+
   it('offers the moisture (NDMI) layer when the image has it', async () => {
     const withNdmi = {
       ...response,
@@ -100,12 +116,14 @@ describe('map flow', () => {
     await waitFor(() => expect(screen.getByTestId('summary').textContent).toBe('Vegetation looks healthy.'));
 
     fireEvent.click(screen.getByTestId('trend'));
-    await waitFor(() => expect(screen.getByTestId('trend-chart')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('trend-chart-ndvi')).toBeTruthy());
     expect((fetchMock.mock.calls[1][0] as string)).toBe('/api/trend');
     expect(JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string)).toMatchObject({ lat: 30.4071, days: 180 });
     expect(screen.getByTestId('alert-low-area-up').textContent).toContain('The weak part grew');
     expect(document.querySelectorAll('[data-testid="trend-alert-dot"]').length).toBe(1);
     expect(screen.getByTestId('trend-table').querySelectorAll('tbody tr').length).toBe(3);
+    // These points carry no moisture, so there is no NDVI/NDMI switch.
+    expect(screen.queryByTestId('metric-ndmi')).toBeNull();
 
     fireEvent.click(screen.getByTestId('lang'));
     expect(screen.getByTestId('summary').textContent).toBe('حالة الزرع كويسة.');

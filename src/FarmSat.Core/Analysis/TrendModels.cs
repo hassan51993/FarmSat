@@ -15,6 +15,8 @@ public sealed record TrendOptions
     public double PixelMeters { get; init; } = 10;
     public int MaxImageSide { get; init; } = 600;
     public int Parallelism { get; init; } = 4;
+    /// <summary>Also read the 20 m SWIR band for moisture (NDMI). One more small download per image.</summary>
+    public bool IncludeMoisture { get; init; } = true;
     public AlertThresholds Alerts { get; init; } = new();
 }
 
@@ -30,6 +32,8 @@ public sealed record AlertThresholds
     /// <summary>Fall below the best median of the previous <see cref="PeakWindowDays"/> days that raises an alert.</summary>
     public double BelowPeak { get; init; } = 0.15;
     public int PeakWindowDays { get; init; } = 45;
+    /// <summary>Median NDMI (moisture) fall from the previous clear image that raises an alert.</summary>
+    public double NdmiDrop { get; init; } = 0.10;
     /// <summary>No clear image for this many days raises an information note.</summary>
     public int StaleDays { get; init; } = 20;
 }
@@ -46,7 +50,11 @@ public sealed record TrendPoint(
     /// <summary>Share of the field that is weak or bare (NDVI under 0.30).</summary>
     double LowShare,
     double ValidFraction,
-    double FieldCloudFraction);
+    double FieldCloudFraction,
+    /// <summary>Moisture (NDMI) median and spread; missing when the image has no SWIR band.</summary>
+    double? NdmiMedian = null,
+    double? NdmiP10 = null,
+    double? NdmiP90 = null);
 
 public sealed record HealthAlert(string Kind, string Severity, DateOnly Date, string MessageAr, string MessageEn, double? Value);
 

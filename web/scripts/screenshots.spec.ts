@@ -55,11 +55,15 @@ test('README screenshots and GIF frames', async ({ page }) => {
   await page.getByTestId('analyze').click();
   await expect(page.locator('img.farmsat-overlay')).toBeVisible({ timeout: 180_000 });
   await page.getByTestId('trend').click();
-  await expect(page.getByTestId('trend-chart')).toBeVisible({ timeout: 240_000 });
-  await page.getByTestId('trend-chart').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('trend-chart-ndvi')).toBeVisible({ timeout: 240_000 });
+  await page.getByTestId('trend-chart-ndvi').scrollIntoViewIfNeeded();
   await settle(page, 500);
   await shot('map-trend');
-  await page.getByTestId('trend-chart').screenshot({ path: `${OUT}/trend-chart.png` });
+  await page.getByTestId('trend-chart-ndvi').screenshot({ path: `${OUT}/trend-chart.png` });
+  await page.getByTestId('metric-ndmi').click();
+  await settle(page, 300);
+  await page.getByTestId('trend-chart-ndmi').screenshot({ path: `${OUT}/trend-moisture.png` });
+  await page.getByTestId('metric-ndvi').click();
 
   await page.getByTestId('lang').click();
   await page.locator('.panel').evaluate((el) => el.scrollTo(0, 0));

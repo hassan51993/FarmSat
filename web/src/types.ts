@@ -46,6 +46,9 @@ export type TrendPoint = {
   lowShare: number;
   validFraction: number;
   fieldCloudFraction: number;
+  ndmiMedian?: number | null;
+  ndmiP10?: number | null;
+  ndmiP90?: number | null;
 };
 
 export type HealthAlert = { kind: string; severity: 'info' | 'warning' | 'high'; date: string; messageAr: string; messageEn: string; value: number | null };

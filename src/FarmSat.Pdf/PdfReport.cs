@@ -31,16 +31,18 @@ public static class PdfReport
     private sealed record Words(
         string Title, string Field, string Area, string ImageDate, string Cloud, string NdviMean, string NdviMedian,
         string SaviMean, string NdmiMean, string Source, string Classes, string MapCaption, string LegendLow, string LegendHigh,
-        string Trend, string TrendCaption, string NoAlerts, string Alerts, string Generated, string Page);
+        string Trend, string TrendCaption, string Moisture, string NoAlerts, string Alerts, string Generated, string Page);
 
     private static readonly Words Ar = new("تقرير حالة الزرع", "الأرض", "المساحة", "تاريخ الصورة", "سحاب فوق الأرض",
         "متوسط NDVI", "وسيط NDVI", "متوسط SAVI", "رطوبة الزرع (NDMI)", "المصدر", "توزيع الأرض", "الأرض ملونة حسب NDVI",
         "رمل", "زرع كثيف", "صحة الزرع على مدار الوقت", "متوسط NDVI لكل صورة واضحة، والمساحة الخضرا الفاتحة هي نص الأرض اللي في النص (80%)",
+        "رطوبة الزرع (NDMI) على مدار الوقت",
         "مفيش تنبيهات.", "تنبيهات", "اتعمل بـ FarmSat", "صفحة");
 
     private static readonly Words En = new("Crop health report", "Field", "Area", "Image date", "Cloud over the field",
         "NDVI mean", "NDVI median", "SAVI mean", "Moisture (NDMI)", "Source", "How the field splits", "The field coloured by NDVI",
         "sand", "dense crop", "Crop health over time", "Median NDVI for each clear image; the light band is the middle 80% of the field",
+        "Crop moisture (NDMI) over time",
         "No health alerts.", "Alerts", "Made with FarmSat", "Page");
 
     public static byte[] Render(AnalysisResult r, TrendResult? trend = null, string lang = "ar")
@@ -238,82 +240,98 @@ public static class PdfReport
                 Text((a.Severity == "info" ? "" : "! ") + (rtl ? a.MessageAr : a.MessageEn), 10, a.Severity == "info" ? Muted : AlertInk);
             if (t.Points.Count == 0) return;
 
-            Need(200);
+            var classNames = HealthClasses.All.ToDictionary(k => k.Key, k => rtl ? k.LabelAr : k.LabelEn);
+            Chart(t, "NDVI", 0, 1, [0.15, 0.30, 0.50],
+                [classNames["bare"], classNames["weak"], classNames["moderate"], classNames["healthy"]], Green,
+                p => (p.NdviMedian, p.NdviP10, p.NdviP90), ["ndvi-drop", "low-area-up", "below-peak"]);
+            Text(w.TrendCaption, 8, Muted);
+
+            if (t.Points.Any(p => p.NdmiMedian is not null))
+            {
+                _y += 10;
+                Text(w.Moisture, 11, Ink, bold: true);
+                Chart(t, "NDMI", -0.4, 0.6, [0, 0.20], rtl ? ["ناشف", "فيه رطوبة", "مبلول"] : ["dry", "moist", "wet"],
+                    new SKColor(0x01, 0x66, 0x5e),
+                    p => p.NdmiMedian is { } m ? (m, p.NdmiP10 ?? m, p.NdmiP90 ?? m) : null, ["ndmi-drop"]);
+            }
+            Text(rtl
+                ? $"من {t.From:yyyy-MM-dd} لـ {t.To:yyyy-MM-dd}: {t.Points.Count} صورة واضحة من {t.ScenesFound} تاريخ."
+                : $"{t.From:yyyy-MM-dd} to {t.To:yyyy-MM-dd}: {t.Points.Count} clear images of {t.ScenesFound} dates.", 8, Muted);
+        }
+
+        /// <summary>One index over time: the median line, the middle-80% band, band names in the right margin.</summary>
+        private void Chart(TrendResult t, string title, double min, double max, double[] edges, string[] bandNames, SKColor color,
+            Func<TrendPoint, (double Mid, double Lo, double Hi)?> get, string[] alertKinds)
+        {
+            var pts = t.Points.Select(p => (p, v: get(p))).Where(x => x.v is not null).Select(x => (x.p, v: x.v!.Value)).ToList();
+            if (pts.Count == 0) return;
+            const float h = 130;
+            Need(h + 40);
             var c = C;
-            const float h = 150;
-            float left = Margin + 30, right = PageW - Margin - 70, top = _y + 12, bottom = top + h;
-            float Y(double v) => (float)(top + (1 - Math.Clamp(v, 0, 1)) * h);
-            var times = t.Points.Select(p => (double)p.Date.DayNumber).ToList();
+            float left = Margin + 30, right = PageW - Margin - 70, top = _y + 14, bottom = top + h;
+            float Y(double v) => (float)(top + (1 - (Math.Clamp(v, min, max) - min) / (max - min)) * h);
+            var times = pts.Select(x => (double)x.p.Date.DayNumber).ToList();
             double t0 = times[0], t1 = times[^1];
             float X(double d) => t1 == t0 ? (left + right) / 2 : (float)(left + (d - t0) / (t1 - t0) * (right - left));
 
             using var grid = new SKPaint { Color = Line, StrokeWidth = 0.8f, IsAntialias = true, PathEffect = SKPathEffect.CreateDash([3, 3], 0) };
             using var axis = new SKPaint { Color = new SKColor(0xb9, 0xc4, 0xba), StrokeWidth = 0.8f };
-            foreach (var (v, key) in new[] { (0.15, "weak"), (0.30, "moderate"), (0.50, "healthy") })
+            foreach (var e in edges)
             {
-                c.DrawLine(left, Y(v), right, Y(v), grid);
-                text.Draw(c, v.ToString("0.00", CultureInfo.InvariantCulture), left - 4, Y(v) + 3, 7, Muted, alignRight: true, rtl: false);
+                c.DrawLine(left, Y(e), right, Y(e), grid);
+                text.Draw(c, e.ToString("0.00", CultureInfo.InvariantCulture), left - 4, Y(e) + 3, 7, Muted, alignRight: true, rtl: false);
             }
             c.DrawLine(left, bottom, right, bottom, axis);
-            var classNames = HealthClasses.All.ToDictionary(k => k.Key, k => rtl ? k.LabelAr : k.LabelEn);
-            text.Draw(c, classNames["healthy"], right + 6, (Y(1) + Y(0.5)) / 2 + 3, 7, Muted, rtl: rtl);
-            text.Draw(c, classNames["moderate"], right + 6, (Y(0.5) + Y(0.3)) / 2 + 3, 7, Muted, rtl: rtl);
-            text.Draw(c, classNames["weak"], right + 6, (Y(0.3) + Y(0.15)) / 2 + 3, 7, Muted, rtl: rtl);
-            text.Draw(c, classNames["bare"], right + 6, (Y(0.15) + Y(0)) / 2 + 3, 7, Muted, rtl: rtl);
-            text.Draw(c, "NDVI", left, top - 4, 7, Muted, rtl: false);
+            double[] bounds = [min, .. edges, max];
+            for (int i = 0; i < bandNames.Length; i++)
+                text.Draw(c, bandNames[i], right + 6, (Y(bounds[i]) + Y(bounds[i + 1])) / 2 + 3, 7, Muted, rtl: rtl);
+            text.Draw(c, title, left, top - 4, 7, Muted, rtl: false);
 
-            // Month ticks.
-            var first = new DateOnly(t.Points[0].Date.Year, t.Points[0].Date.Month, 1).AddMonths(1);
-            for (var m = first; m <= t.Points[^1].Date; m = m.AddMonths(1))
+            var first = new DateOnly(pts[0].p.Date.Year, pts[0].p.Date.Month, 1).AddMonths(1);
+            for (var m = first; m <= pts[^1].p.Date; m = m.AddMonths(1))
             {
                 string label = m.ToString("MMM", CultureInfo.InvariantCulture);
-                float mx = X(m.DayNumber);
                 float lw = text.Measure(label, 7, rtl: false);
-                text.Draw(c, label, mx - lw / 2, bottom + 11, 7, Muted, rtl: false);
+                text.Draw(c, label, X(m.DayNumber) - lw / 2, bottom + 11, 7, Muted, rtl: false);
             }
 
-            using var band = new SKPaint { Color = Green.WithAlpha(40), IsAntialias = true };
+            using var band = new SKPaint { Color = color.WithAlpha(40), IsAntialias = true };
             using (var pb = new SKPathBuilder())
             {
-                for (int i = 0; i < t.Points.Count; i++)
+                for (int i = 0; i < pts.Count; i++)
                 {
-                    var pt = new SKPoint(X(times[i]), Y(t.Points[i].NdviP90));
+                    var pt = new SKPoint(X(times[i]), Y(pts[i].v.Hi));
                     if (i == 0) pb.MoveTo(pt); else pb.LineTo(pt);
                 }
-                for (int i = t.Points.Count - 1; i >= 0; i--) pb.LineTo(X(times[i]), Y(t.Points[i].NdviP10));
+                for (int i = pts.Count - 1; i >= 0; i--) pb.LineTo(X(times[i]), Y(pts[i].v.Lo));
                 pb.Close();
                 using var path = pb.Detach();
                 c.DrawPath(path, band);
             }
-
-            using var linePaint = new SKPaint { Color = Green, StrokeWidth = 1.8f, Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeJoin = SKStrokeJoin.Round };
+            using var linePaint = new SKPaint { Color = color, StrokeWidth = 1.8f, Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeJoin = SKStrokeJoin.Round };
             using (var lb = new SKPathBuilder())
             {
-                for (int i = 0; i < t.Points.Count; i++)
+                for (int i = 0; i < pts.Count; i++)
                 {
-                    var pt = new SKPoint(X(times[i]), Y(t.Points[i].NdviMedian));
+                    var pt = new SKPoint(X(times[i]), Y(pts[i].v.Mid));
                     if (i == 0) lb.MoveTo(pt); else lb.LineTo(pt);
                 }
                 using var line = lb.Detach();
                 c.DrawPath(line, linePaint);
             }
 
-            var alertDates = alerts.Where(a => a.Severity != "info").Select(a => a.Date).ToHashSet();
-            using var dot = new SKPaint { Color = Green, IsAntialias = true };
+            var alertDates = t.Alerts.Where(a => a.Severity != "info" && alertKinds.Contains(a.Kind)).Select(a => a.Date).ToHashSet();
+            using var dot = new SKPaint { Color = color, IsAntialias = true };
             using var alertDot = new SKPaint { Color = new SKColor(0xc2, 0x41, 0x0c), IsAntialias = true };
             using var ring = new SKPaint { Color = SKColors.White, IsAntialias = true };
-            for (int i = 0; i < t.Points.Count; i++)
+            for (int i = 0; i < pts.Count; i++)
             {
-                bool alert = alertDates.Contains(t.Points[i].Date);
-                var pt = new SKPoint(X(times[i]), Y(t.Points[i].NdviMedian));
+                bool alert = alertDates.Contains(pts[i].p.Date);
+                var pt = new SKPoint(X(times[i]), Y(pts[i].v.Mid));
                 c.DrawCircle(pt, alert ? 4.2f : 3f, ring);
                 c.DrawCircle(pt, alert ? 3.2f : 2.2f, alert ? alertDot : dot);
             }
             _y = bottom + 18;
-            Text(w.TrendCaption, 8, Muted);
-            Text(rtl
-                ? $"من {t.From:yyyy-MM-dd} لـ {t.To:yyyy-MM-dd}: {t.Points.Count} صورة واضحة من {t.ScenesFound} تاريخ."
-                : $"{t.From:yyyy-MM-dd} to {t.To:yyyy-MM-dd}: {t.Points.Count} clear images of {t.ScenesFound} dates.", 8, Muted);
         }
 
         public void Finish()

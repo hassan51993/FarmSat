@@ -24,8 +24,11 @@ test('coordinates in, health overlay on the map', async ({ page }) => {
 
   // Health over time: the demo crop grows, and a weak patch in the newest image raises an alert.
   await page.getByTestId('trend').click();
-  await expect(page.getByTestId('trend-chart')).toBeVisible();
+  await expect(page.getByTestId('trend-chart-ndvi')).toBeVisible();
   await expect(page.getByTestId('alert-low-area-up')).toBeVisible();
+  await page.getByTestId('metric-ndmi').click();
+  await expect(page.getByTestId('trend-chart-ndmi')).toBeVisible();
+  await page.getByTestId('metric-ndvi').click();
 
   // Arabic, right to left, with one click.
   await page.getByTestId('lang').click();
