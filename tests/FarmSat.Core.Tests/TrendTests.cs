@@ -13,7 +13,7 @@ public class TrendTests
     private static FieldAnalyzer DemoAnalyzer()
     {
         var readers = new RangeReaderFactory(new HttpClient());
-        return new FieldAnalyzer(new DemoImageSource(readers), readers);
+        return new FieldAnalyzer(new DemoImageSource(readers, To), readers);
     }
 
     [Fact]

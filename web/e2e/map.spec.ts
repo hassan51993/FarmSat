@@ -30,6 +30,13 @@ test('coordinates in, health overlay on the map', async ({ page }) => {
   await expect(page.getByTestId('trend-chart-ndmi')).toBeVisible();
   await page.getByTestId('metric-ndvi').click();
 
+  // Two dates side by side: three months ago the demo crop was young, so most of the field is greener now.
+  await page.getByTestId('compare').click();
+  await expect(page.getByTestId('compare-result')).toBeVisible();
+  await expect(page.getByTestId('compare-headline')).toHaveText(/Vegetation grew/);
+  await expect(page.getByTestId('layer-change')).toHaveClass('on');
+  await expect(page.locator('img.farmsat-overlay')).toHaveCount(1);
+
   // Arabic, right to left, with one click.
   await page.getByTestId('lang').click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');

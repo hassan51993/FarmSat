@@ -49,8 +49,8 @@ public class PdfReportTests
     public async Task Renders_a_pdf_with_the_arabic_font_embedded(string lang)
     {
         var readers = new RangeReaderFactory(new HttpClient());
-        var analyzer = new FieldAnalyzer(new DemoImageSource(readers), readers);
         var to = new DateOnly(2026, 12, 24);
+        var analyzer = new FieldAnalyzer(new DemoImageSource(readers, to), readers);
         var r = await analyzer.AnalyzeAsync(Pivot, new AnalysisOptions { To = to });
         var t = await analyzer.TrendAsync(Pivot, new TrendOptions { To = to, Days = 120 });
 

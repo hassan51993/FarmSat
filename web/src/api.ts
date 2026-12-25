@@ -1,4 +1,4 @@
-import type { AnalyzeRequest, AnalyzeResponse, Trend } from './types';
+import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, Trend } from './types';
 
 export class ApiError extends Error {}
 
@@ -8,6 +8,11 @@ export async function analyze(req: AnalyzeRequest, signal?: AbortSignal): Promis
 
 export async function trend(req: AnalyzeRequest, signal?: AbortSignal): Promise<Trend> {
   return (await post<{ trend: Trend }>('/api/trend', req, signal)).trend;
+}
+
+/** The clearest image near each date and the NDVI change between them. Dates are yyyy-mm-dd. */
+export async function compare(req: AnalyzeRequest, before: string, after: string, signal?: AbortSignal): Promise<CompareResponse> {
+  return post<CompareResponse>('/api/compare', { ...req, before, after }, signal);
 }
 
 /** Downloads the PDF report (Arabic or English) and saves it in the browser. */

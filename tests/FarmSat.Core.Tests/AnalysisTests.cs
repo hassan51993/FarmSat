@@ -38,7 +38,7 @@ public class AnalysisTests
     public async Task Demo_scene_reports_healthy_crop_with_weak_north_east()
     {
         var readers = new RangeReaderFactory(new HttpClient());
-        var analyzer = new FieldAnalyzer(new DemoImageSource(readers), readers);
+        var analyzer = new FieldAnalyzer(new DemoImageSource(readers, new DateOnly(2026, 12, 24)), readers);
         var r = await analyzer.AnalyzeAsync(Field.Circle(Samples.PivotCenter, 500), new AnalysisOptions { To = new DateOnly(2026, 12, 24) });
 
         Assert.Equal("good", r.Summary.Status);

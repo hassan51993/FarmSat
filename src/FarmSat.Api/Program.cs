@@ -82,6 +82,56 @@ app.MapPost("/api/trend", async (AnalyzeRequest req, HttpClient http, Cancellati
     }
 });
 
+// Two dates side by side: the clearest image near each date, and where NDVI rose or fell between them.
+app.MapPost("/api/compare", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
+{
+    if (FieldFrom(req, out var field) is { } bad) return bad;
+    if (!DateOnly.TryParseExact(req.Before, "yyyy-MM-dd", out var before) || !DateOnly.TryParseExact(req.After, "yyyy-MM-dd", out var after))
+        return Results.BadRequest(new { error = "dates", message = "Give before and after as yyyy-mm-dd." });
+    if (before == after) return Results.BadRequest(new { error = "dates", message = "Pick two different dates." });
+    string source = req.Source == "demo" ? "demo" : defaultSource;
+    var analyzer = FarmSatServices.CreateAnalyzer(source, http);
+    try
+    {
+        var c = await Compare.RunAsync(analyzer, field, before, after, new AnalysisOptions
+        {
+            MaxFieldCloud = Math.Clamp(req.MaxCloud ?? 0.2, 0, 1),
+            WindowDays = Math.Clamp(req.Days ?? 10, 3, 30),
+        }, ct: ct);
+        return Results.Ok(new
+        {
+            field = field.ToGeoJsonGeometry(),
+            before = Side(c.Before),
+            after = Side(c.After),
+            change = c.Change,
+            headlineAr = c.HeadlineAr,
+            headlineEn = c.HeadlineEn,
+            changeImage = "data:image/png;base64," + Convert.ToBase64String(c.ChangePng),
+            changeLegend = Compare.ChangeRamp.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
+            warnings = c.Warnings,
+            disclaimer = ReportWriter.Disclaimer,
+        });
+    }
+    catch (NoImageFoundException e)
+    {
+        return Results.NotFound(new { error = "no-image", message = e.Message });
+    }
+    catch (HttpRequestException e)
+    {
+        return Results.Problem(title: "Image source unreachable", detail: e.Message, statusCode: 502);
+    }
+
+    static object Side(AnalysisResult r) => new
+    {
+        report = ReportWriter.ToJsonModel(r),
+        images = new
+        {
+            trueColor = r.TrueColorPng.Length == 0 ? null : "data:image/png;base64," + Convert.ToBase64String(r.TrueColorPng),
+            ndvi = "data:image/png;base64," + Convert.ToBase64String(r.NdviPng),
+        },
+    };
+});
+
 // A printable report: the latest image, and the trend unless trendDays is 0. Arabic by default, lang=en for English.
 app.MapPost("/api/report", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
 {
@@ -126,7 +176,7 @@ static IResult? FieldFrom(AnalyzeRequest req, out Field field)
 }
 
 public sealed record AnalyzeRequest(JsonElement? Geometry, double? Lat, double? Lon, double? RadiusMeters, int? Days, double? MaxCloud, string? Source, string? Name,
-    string? Lang = null, int? TrendDays = null)
+    string? Lang = null, int? TrendDays = null, string? Before = null, string? After = null)
 {
     public Field ToField()
     {

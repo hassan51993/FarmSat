@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import MapView, { type Overlay } from './MapView';
 import Legend from './Legend';
 import TrendChart, { type Metric } from './TrendChart';
-import { analyze, downloadReport, trend as fetchTrend } from './api';
+import CompareView from './CompareView';
+import { analyze, compare as fetchCompare, downloadReport, trend as fetchTrend } from './api';
 import { num, parseLatLon, pct } from './format';
 import { dictionaries, initialLang, saveLang, type Lang } from './i18n';
-import type { AnalyzeRequest, AnalyzeResponse, Geometry, LayerKey, Trend } from './types';
+import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, Geometry, LayerKey, Trend } from './types';
 
 const SAMPLE = { latlon: '30.4071, 30.3908', radius: '280' };
 
@@ -18,6 +19,7 @@ export default function App() {
     { key: 'savi', label: 'SAVI' },
     { key: 'ndmi', label: t.ndmi },
     { key: 'trueColor', label: t.trueColor },
+    { key: 'change', label: t.layerChange },
   ];
 
   const [mode, setMode] = useState<'draw' | 'coords'>('coords');
@@ -39,6 +41,11 @@ export default function App() {
   const [metric, setMetric] = useState<Metric>('ndvi');
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [beforeDate, setBeforeDate] = useState('');
+  const [afterDate, setAfterDate] = useState('');
+  const [cmp, setCmp] = useState<CompareResponse | null>(null);
+  const [cmpLoading, setCmpLoading] = useState(false);
+  const [cmpError, setCmpError] = useState<string | null>(null);
 
   const point = parseLatLon(latlon);
   const radiusM = Number(radius);
@@ -49,11 +56,11 @@ export default function App() {
   const field = result?.field ?? (mode === 'draw' ? drawn : null);
   const ready = mode === 'draw' ? !!drawn : !!circle;
 
-  const layers = LAYERS.filter((l) => l.key !== 'ndmi' || !!result?.images.ndmi);
-  const shown: LayerKey = layer === 'ndmi' && !result?.images.ndmi ? 'ndvi' : layer;
+  const layers = LAYERS.filter((l) => (l.key !== 'ndmi' || !!result?.images.ndmi) && (l.key !== 'change' || !!cmp));
+  const shown: LayerKey = (layer === 'ndmi' && !result?.images.ndmi) || (layer === 'change' && !cmp) ? 'ndvi' : layer;
   const overlay: Overlay | null = result
     ? {
-        url: result.images[shown] ?? result.images.ndvi,
+        url: shown === 'change' ? cmp!.changeImage : result.images[shown] ?? result.images.ndvi,
         bounds: [
           [result.report.imageBounds.south, result.report.imageBounds.west],
           [result.report.imageBounds.north, result.report.imageBounds.east],
@@ -74,8 +81,15 @@ export default function App() {
     setLoading(true);
     setTrend(null);
     setTrendError(null);
+    setCmp(null);
+    setCmpError(null);
     try {
-      setResult(await analyze(fieldRequest({ days: Number(days) || 45, maxCloud: (Number(maxCloud) || 20) / 100 })));
+      const res = await analyze(fieldRequest({ days: Number(days) || 45, maxCloud: (Number(maxCloud) || 20) / 100 }));
+      setResult(res);
+      // Start the comparison at the image just found and about three months before it.
+      const shot = new Date(res.report.scene.datetime.slice(0, 10) + 'T00:00:00Z');
+      setAfterDate(shot.toISOString().slice(0, 10));
+      setBeforeDate(new Date(shot.getTime() - 90 * 86_400_000).toISOString().slice(0, 10));
     } catch (e) {
       setResult(null);
       setError(e instanceof Error ? e.message : String(e));
@@ -96,6 +110,20 @@ export default function App() {
     }
   }
 
+  async function runCompare() {
+    setCmpError(null);
+    setCmpLoading(true);
+    try {
+      const c = await fetchCompare(fieldRequest({ maxCloud: (Number(maxCloud) || 20) / 100 }), beforeDate, afterDate);
+      setCmp(c);
+      setLayer('change');
+    } catch (e) {
+      setCmpError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCmpLoading(false);
+    }
+  }
+
   async function runPdf() {
     setPdfError(null);
     setPdfLoading(true);
@@ -113,6 +141,8 @@ export default function App() {
     setError(null);
     setTrend(null);
     setTrendError(null);
+    setCmp(null);
+    setCmpError(null);
   }
 
   const r = result?.report;
@@ -213,9 +243,11 @@ export default function App() {
               {t.opacity}
               <input type="range" data-testid="opacity" min={0} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
             </label>
-            {shown === 'ndmi' && r.moistureLegend
-              ? <Legend legend={r.moistureLegend} low={t.legendDry} high={t.legendWet} />
-              : shown !== 'trueColor' && <Legend legend={r.legend} low={t.legendLow} high={t.legendHigh} />}
+            {shown === 'change' && cmp
+              ? <Legend legend={cmp.changeLegend} low={t.legendLoss} high={t.legendGain} midLabel={t.legendSame} />
+              : shown === 'ndmi' && r.moistureLegend
+                ? <Legend legend={r.moistureLegend} low={t.legendDry} high={t.legendWet} />
+                : shown !== 'trueColor' && <Legend legend={r.legend} low={t.legendLow} high={t.legendHigh} />}
 
             <div className="classes">
               {r.classes.map((c) => (
@@ -279,6 +311,31 @@ export default function App() {
                 {trend.warnings.map((w) => <p className="warn" key={w} dir="ltr">{w}</p>)}
                 <p className="attribution" dir="ltr">{trend.attribution}</p>
               </div>
+            )}
+
+            <h2>{t.compareTitle}</h2>
+            <div className="row">
+              <label>
+                {t.compareBefore}
+                <input type="date" dir="ltr" data-testid="compare-before-date" value={beforeDate} max={afterDate || undefined}
+                  onChange={(e) => { setBeforeDate(e.target.value); setCmp(null); }} />
+              </label>
+              <label>
+                {t.compareAfter}
+                <input type="date" dir="ltr" data-testid="compare-after-date" value={afterDate} min={beforeDate || undefined}
+                  onChange={(e) => { setAfterDate(e.target.value); setCmp(null); }} />
+              </label>
+            </div>
+            <p className="hint">{t.compareHint}</p>
+            <button data-testid="compare" onClick={runCompare} disabled={cmpLoading || !beforeDate || !afterDate || beforeDate === afterDate}>
+              {cmpLoading ? t.compareLoading : t.compareButton}
+            </button>
+            {cmpError && <p className="error" data-testid="compare-error">{cmpError}</p>}
+            {cmp && (
+              <CompareView data={cmp} lang={lang} labels={{
+                before: t.compareBefore, after: t.compareAfter, change: t.compareChange, ndvi: t.compareNdvi,
+                loss: t.legendLoss, gain: t.legendGain, same: t.legendSame, mean: t.compareMean, shares: t.compareShares,
+              }} />
             )}
           </section>
         )}

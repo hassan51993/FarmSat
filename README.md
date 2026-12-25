@@ -36,6 +36,8 @@ agronomists and developers.
   not just cloudy on average.
 - **Crop health and moisture over time.** Every clear image of the last 6 months as a chart: median NDVI or NDMI,
   the spread across the field, and the share that is weak or bare.
+- **Compare two dates side by side.** Pick a before and an after date; FarmSat takes the clearest image near
+  each one and maps where the crop got greener (blue) or less green (red), with the share of the field for each.
 - **Simple alerts.** NDVI or moisture fell since the last clear image, the weak area grew, health slid below its
   recent peak, or there has been no clear image for weeks. `farmsat trend --fail-on-alert` exits non-zero for cron jobs.
 - **Plain-language summary** in English and Arabic: how much of the field is planted, how much is weak, and where
@@ -44,7 +46,7 @@ agronomists and developers.
 - **PDF report in Arabic or English:** the map, the numbers, the health classes, the trend and the alerts,
   one click from the page or `farmsat report`. Arabic is shaped and laid out right to left.
 - **Files for other tools:** `ndvi.tif` (GeoTIFF for QGIS), PNG layers, `report.json`, `report.md`,
-  `report.html`, `trend.csv`.
+  `report.html`, `trend.csv`, `change.png` and `compare.json`.
 - **Works offline** with built-in demo data, for trying it out and for tests.
 
 | NDVI | Moisture (NDMI) | Over time | Arabic |
@@ -80,6 +82,7 @@ dotnet run --project src/FarmSat.Cli -- check --geojson samples/sample-pivot.geo
 dotnet run --project src/FarmSat.Cli -- check --kml my-field.kml --days 60 --max-cloud 0.3
 dotnet run --project src/FarmSat.Cli -- trend --geojson samples/sample-pivot.geojson --days 180 --fail-on-alert
 dotnet run --project src/FarmSat.Cli -- report --geojson samples/sample-pivot.geojson --lang ar   # report.pdf
+dotnet run --project src/FarmSat.Cli -- compare --geojson samples/sample-pivot.geojson --before 2026-09-15 --after 2026-12-21
 ```
 
 `--source auto` (default: Earth Search, then the public AWS bucket), `earth-search`, `aws-bucket` or `demo`.
@@ -93,6 +96,8 @@ curl -X POST localhost:5080/api/trend -H 'content-type: application/json' \
   -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"days":180}'
 curl -X POST localhost:5080/api/report -H 'content-type: application/json' -o report.pdf \
   -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"lang":"en"}'
+curl -X POST localhost:5080/api/compare -H 'content-type: application/json' \
+  -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"before":"2026-09-15","after":"2026-12-21"}'
 ```
 
 ### Your own field
@@ -134,13 +139,12 @@ use, change and share with attribution. Every output carries **"Contains modifie
 ## Roadmap
 
 Done in 0.1: map, NDVI, SAVI and NDMI, cloud-aware image choice, trend over time (health and moisture), alerts, PDF report,
-English and Arabic.
+two-date comparison, English and Arabic.
 
 Next:
 
-1. Compare two dates side by side.
-2. NDWI (open water).
-3. Several fields at once, from one GeoJSON file.
+1. NDWI (open water).
+2. Several fields at once, from one GeoJSON file.
 
 **Good first issues** (small, well defined, no satellite knowledge needed):
 

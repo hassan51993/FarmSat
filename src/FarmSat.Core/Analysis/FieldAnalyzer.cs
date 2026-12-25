@@ -15,6 +15,11 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
         options ??= new AnalysisOptions();
         var to = options.To ?? DateOnly.FromDateTime(DateTime.UtcNow);
         var from = to.AddDays(-options.Days);
+        if (options.Target is { } target)
+        {
+            from = target.AddDays(-options.WindowDays);
+            to = target.AddDays(options.WindowDays);
+        }
         var grid = OutputGrid.For(field, options.PixelMeters, options.MaxImageSide);
         if (grid.InsideCount == 0) throw new ArgumentException("The field is too small for 10 m pixels.");
 
@@ -22,7 +27,10 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
         string sourceName = source is FallbackImageSource fb ? fb.LastUsed ?? source.Name : source.Name;
         var candidates = scenes
             .Where(s => s.CloudCover <= options.MaxSceneCloud && s.Assets.ContainsKey("red") && s.Assets.ContainsKey("nir") && s.Assets.ContainsKey("scl"))
-            .OrderByDescending(s => s.Datetime)
+            .OrderBy(s => options.Target is { } t
+                ? Math.Abs(DateOnly.FromDateTime(s.Datetime.UtcDateTime).DayNumber - t.DayNumber)
+                : -s.Datetime.UtcTicks / TimeSpan.TicksPerDay)
+            .ThenByDescending(s => s.Datetime)
             .Take(options.MaxScenesToCheck)
             .ToList();
         if (candidates.Count == 0)
@@ -46,7 +54,9 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
         {
             if (best is null) throw new NoImageFoundException("The scenes found do not cover the field.");
             chosen = best;
-            warnings.Add($"No image under {Pct.Of(options.MaxFieldCloud)} cloud over the field in the last {options.Days} days; using the clearest one.");
+            warnings.Add(options.Target is { } t
+                ? $"No image under {Pct.Of(options.MaxFieldCloud)} cloud over the field within {options.WindowDays} days of {t:yyyy-MM-dd}; using the clearest one."
+                : $"No image under {Pct.Of(options.MaxFieldCloud)} cloud over the field in the last {options.Days} days; using the clearest one.");
         }
 
         var (item, scl) = chosen.Value;

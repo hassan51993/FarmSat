@@ -65,6 +65,15 @@ test('README screenshots and GIF frames', async ({ page }) => {
   await page.getByTestId('trend-chart-ndmi').screenshot({ path: `${OUT}/trend-moisture.png` });
   await page.getByTestId('metric-ndvi').click();
 
+  // Two dates side by side: the default is three months before the image, when the pivot was still bare.
+  await page.getByTestId('compare').click();
+  await expect(page.getByTestId('compare-result')).toBeVisible({ timeout: 180_000 });
+  await page.getByTestId('compare-result').scrollIntoViewIfNeeded();
+  await settle(page, 800);
+  await shot('map-compare');
+  await page.getByTestId('compare-result').screenshot({ path: `${OUT}/compare.png` });
+  await page.getByTestId('layer-ndvi').click();
+
   await page.getByTestId('lang').click();
   await page.locator('.panel').evaluate((el) => el.scrollTo(0, 0));
   await settle(page, 500);

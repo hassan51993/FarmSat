@@ -87,4 +87,25 @@ public class ApiTests : IClassFixture<ApiTests.DemoApi>
         Assert.StartsWith("Demo data", trend.GetProperty("attribution").GetString());
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/trend", new { lon = 30.39 })).StatusCode);
     }
+
+    [Fact]
+    public async Task Compare_returns_both_dates_and_a_change_map()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var resp = await _client.PostAsJsonAsync("/api/compare", new
+        {
+            lat = 30.4071, lon = 30.3908, radiusMeters = 280,
+            before = today.AddDays(-120).ToString("yyyy-MM-dd"), after = today.ToString("yyyy-MM-dd"),
+        });
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
+        var before = json.GetProperty("before").GetProperty("report");
+        var after = json.GetProperty("after").GetProperty("report");
+        Assert.True(before.GetProperty("ndvi").GetProperty("mean").GetDouble() < after.GetProperty("ndvi").GetProperty("mean").GetDouble());
+        Assert.True(json.GetProperty("change").GetProperty("improvedShare").GetDouble() > 0.5);
+        Assert.StartsWith("data:image/png;base64,", json.GetProperty("changeImage").GetString());
+        Assert.Equal(6, json.GetProperty("changeLegend").GetArrayLength());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/compare", new { lat = 30.4071, lon = 30.3908, before = "yesterday" })).StatusCode);
+    }
 }

@@ -86,6 +86,38 @@ describe('map flow', () => {
     expect(screen.queryByTestId('trend-chart-ndvi')).toBeNull();
   });
 
+  it('compares two dates, starting 90 days before the image, and shows the change on the map', async () => {
+    const compareResponse = {
+      field: response.field,
+      before: { report: { ...response.report, scene: { ...response.report.scene, datetime: '2026-09-17T08:51:00Z' }, ndvi: { ...response.report.ndvi, mean: 0.09 } }, images: { trueColor: png, ndvi: png } },
+      after: { report: response.report, images: { trueColor: png, ndvi: png } },
+      change: { meanChange: 0.43, improvedShare: 0.7, declinedShare: 0, threshold: 0.1, validFraction: 1 },
+      headlineAr: 'الزرع اتحسن', headlineEn: 'Vegetation grew on 70% of the field',
+      changeImage: png,
+      changeLegend: [{ value: -0.4, color: '#b2182b' }, { value: -0.05, color: '#f7f7f7' }, { value: 0.05, color: '#f7f7f7' }, { value: 0.4, color: '#2166ac' }],
+      warnings: [],
+    };
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(response), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(compareResponse), { status: 200 }));
+    render(<App />);
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('compare')).toBeTruthy());
+    expect((screen.getByTestId('compare-after-date') as HTMLInputElement).value).toBe('2026-12-21');
+    expect((screen.getByTestId('compare-before-date') as HTMLInputElement).value).toBe('2026-09-22');
+    expect(screen.queryByTestId('layer-change')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('compare'));
+    await waitFor(() => expect(screen.getByTestId('compare-result')).toBeTruthy());
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/compare');
+    expect(JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string)).toMatchObject({ lat: 30.4071, before: '2026-09-22', after: '2026-12-21' });
+    expect(screen.getByTestId('compare-headline').textContent).toContain('70%');
+    expect(screen.getByTestId('compare-before').textContent).toContain('2026-09-17');
+    expect(screen.getByTestId('layer-change').className).toBe('on');
+    expect(screen.getAllByTestId('legend').every((l) => l.textContent!.includes('no change'))).toBe(true);
+  });
+
   it('offers the moisture (NDMI) layer when the image has it', async () => {
     const withNdmi = {
       ...response,

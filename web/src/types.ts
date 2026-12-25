@@ -33,7 +33,21 @@ export type AnalyzeRequest =
   | { geometry: Geometry; days?: number; maxCloud?: number; source?: string; name?: string }
   | { lat: number; lon: number; radiusMeters: number; days?: number; maxCloud?: number; source?: string; name?: string };
 
-export type LayerKey = 'ndvi' | 'savi' | 'ndmi' | 'trueColor';
+export type LayerKey = 'ndvi' | 'savi' | 'ndmi' | 'trueColor' | 'change';
+
+export type CompareSide = { report: Report; images: { trueColor: string | null; ndvi: string } };
+
+export type CompareResponse = {
+  field: Geometry;
+  before: CompareSide;
+  after: CompareSide;
+  change: { meanChange: number; improvedShare: number; declinedShare: number; threshold: number; validFraction: number };
+  headlineAr: string;
+  headlineEn: string;
+  changeImage: string;
+  changeLegend: { value: number; color: string }[];
+  warnings: string[];
+};
 
 export type TrendPoint = {
   date: string;

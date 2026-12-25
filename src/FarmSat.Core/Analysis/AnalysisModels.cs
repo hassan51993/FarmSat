@@ -17,6 +17,9 @@ public sealed record AnalysisOptions
     /// <summary>Output pixel size; Sentinel-2 red and NIR are 10 m.</summary>
     public double PixelMeters { get; init; } = 10;
     public int MaxImageSide { get; init; } = 2000;
+    /// <summary>When set, use the clear image closest to this date (within <see cref="WindowDays"/>) instead of the newest.</summary>
+    public DateOnly? Target { get; init; }
+    public int WindowDays { get; init; } = 10;
 }
 
 public sealed record IndexStats(double Mean, double Median, double Min, double Max, double P10, double P90);

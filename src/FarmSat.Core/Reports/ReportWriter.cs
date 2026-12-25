@@ -91,6 +91,28 @@ public static class ReportWriter
         File.WriteAllText(Path.Combine(folder, "trend.csv"), TrendCsv(t));
     }
 
+    public static object ToJsonModel(CompareResult c) => new
+    {
+        tool = "FarmSat",
+        disclaimer = Disclaimer,
+        before = new { date = c.Before.Scene.Datetime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), scene = c.Before.Scene.Id, ndviMean = Math.Round(c.Before.Ndvi.Mean, 3) },
+        after = new { date = c.After.Scene.Datetime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), scene = c.After.Scene.Id, ndviMean = Math.Round(c.After.Ndvi.Mean, 3) },
+        change = c.Change,
+        headlineAr = c.HeadlineAr,
+        headlineEn = c.HeadlineEn,
+        changeLegend = Compare.ChangeRamp.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
+        warnings = c.Warnings,
+        attribution = AttributionFor(c.After),
+    };
+
+    public static void WriteCompare(CompareResult c, string folder)
+    {
+        WriteFolder(c.Before, Path.Combine(folder, "before"));
+        WriteFolder(c.After, Path.Combine(folder, "after"));
+        File.WriteAllBytes(Path.Combine(folder, "change.png"), c.ChangePng);
+        File.WriteAllText(Path.Combine(folder, "compare.json"), JsonSerializer.Serialize(ToJsonModel(c), Json));
+    }
+
     public static void WriteFolder(AnalysisResult r, string folder)
     {
         Directory.CreateDirectory(folder);

@@ -29,7 +29,7 @@ jobs:
         run: |
           for i in $(seq 1 30); do curl -fsS http://localhost:8080/api/health && exit 0; sleep 2; done
           exit 1
-      - name: Page, analysis and trend
+      - name: Page, analysis, trend, report and compare
         run: |
           curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
           curl -fsS -X POST http://localhost:8080/api/analyze -H 'content-type: application/json' \
@@ -39,6 +39,8 @@ jobs:
           curl -fsS -o report.pdf -X POST http://localhost:8080/api/report -H 'content-type: application/json' \
             -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"lang":"ar"}'
           head -c 4 report.pdf | grep -q '%PDF'
+          curl -fsS -X POST http://localhost:8080/api/compare -H 'content-type: application/json' \
+            -d "{\"lat\":30.4071,\"lon\":30.3908,\"radiusMeters\":280,\"before\":\"$(date -u -d '-120 days' +%F)\",\"after\":\"$(date -u +%F)\"}" | grep -q '"changeImage"'
       - if: always()
         run: |
           docker compose logs --tail 50

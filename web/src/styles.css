@@ -59,3 +59,12 @@ td { padding: 5px 0; border-bottom: 1px solid var(--line); }
 .alert-box b { color: #9a3412; }
 .lang { position: absolute; inset-inline-end: 0; top: 0; font-size: 13px; padding: 4px 8px; }
 header { position: relative; }
+
+.compare { margin: 8px 0; }
+.compare h3 { font-size: 14px; margin: 4px 0 8px; }
+.compare-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.compare-grid figure { margin: 0; text-align: center; }
+.compare-grid img { width: 100%; aspect-ratio: 1; object-fit: contain; image-rendering: pixelated;
+  background: #eef1ec; border-radius: 6px; border: 1px solid var(--line); }
+.compare-grid figcaption { font-size: 12px; margin-top: 4px; color: var(--muted); }
+.compare-grid figcaption b { color: inherit; }

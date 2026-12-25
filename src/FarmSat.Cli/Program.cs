@@ -19,6 +19,7 @@ static class Cli
       farmsat check --lat 30.40 --lon 30.37 --radius 400 [options]
       farmsat trend --geojson field.geojson [--days 180] [--fail-on-alert] [options]
       farmsat report --geojson field.geojson [--lang ar|en] [--trend-days 180] [options]
+      farmsat compare --geojson field.geojson --before 2026-09-01 --after 2026-12-01 [options]
 
     Options:
       --out <folder>        Output folder (default: farmsat-output)
@@ -33,12 +34,14 @@ static class Cli
                   --fail-on-alert exits with code 5 when a warning or high alert fires (for cron jobs).
     report writes: report.pdf (Arabic by default, --lang en for English) with the map, the numbers,
                    the trend and the alerts, plus everything check writes. --trend-days 0 leaves the trend out.
+    compare writes: before/ and after/ (each like check), change.png (red = NDVI fell, blue = rose)
+                    and compare.json. It uses the clearest image within --window days (default 10) of each date.
     """;
 
     public static async Task<int> RunAsync(string[] args)
     {
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help") { Console.WriteLine(Help); return 0; }
-        if (args[0] is not ("check" or "trend" or "report")) { Console.Error.WriteLine($"Unknown command '{args[0]}'.\n\n{Help}"); return 2; }
+        if (args[0] is not ("check" or "trend" or "report" or "compare")) { Console.Error.WriteLine($"Unknown command '{args[0]}'.\n\n{Help}"); return 2; }
 
         var opts = ParseOptions(args.Skip(1).ToArray());
         if (opts is null) return 2;
@@ -53,6 +56,7 @@ static class Cli
 
         string source = opts.GetValueOrDefault("source", "auto");
         if (args[0] == "trend") return await TrendAsync(field, source, opts);
+        if (args[0] == "compare") return await CompareAsync(field, source, opts);
         var analysisOptions = new AnalysisOptions
         {
             Days = int.Parse(opts.GetValueOrDefault("days", "45"), CultureInfo.InvariantCulture),
@@ -98,6 +102,50 @@ static class Cli
         catch (NoImageFoundException e)
         {
             Console.Error.WriteLine(e.Message + " Try --days 90 or a higher --max-cloud.");
+            return 3;
+        }
+        catch (HttpRequestException e)
+        {
+            Console.Error.WriteLine($"Network problem: {e.Message}");
+            return 4;
+        }
+    }
+
+    private static async Task<int> CompareAsync(Field field, string source, Dictionary<string, string> opts)
+    {
+        if (!opts.TryGetValue("before", out var b) || !opts.TryGetValue("after", out var a)
+            || !DateOnly.TryParseExact(b, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var before)
+            || !DateOnly.TryParseExact(a, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var after))
+        {
+            Console.Error.WriteLine("compare needs --before and --after as yyyy-mm-dd.");
+            return 2;
+        }
+        var options = new AnalysisOptions
+        {
+            MaxFieldCloud = double.Parse(opts.GetValueOrDefault("max-cloud", "0.2"), CultureInfo.InvariantCulture),
+            WindowDays = int.Parse(opts.GetValueOrDefault("window", "10"), CultureInfo.InvariantCulture),
+        };
+        string outDir = opts.GetValueOrDefault("out", "farmsat-output");
+        Console.WriteLine($"Field '{field.Name}', {field.AreaHectares():0.0} ha. Comparing {before:yyyy-MM-dd} with {after:yyyy-MM-dd} ({source})...");
+        using var http = FarmSatServices.CreateHttpClient();
+        var analyzer = FarmSatServices.CreateAnalyzer(source, http);
+        try
+        {
+            var c = await Compare.RunAsync(analyzer, field, before, after, options);
+            ReportWriter.WriteCompare(c, outDir);
+            Console.WriteLine();
+            Console.WriteLine($"Before: {c.Before.Scene.Datetime:yyyy-MM-dd} {c.Before.Scene.Id}, NDVI mean {c.Before.Ndvi.Mean:0.00}");
+            Console.WriteLine($"After:  {c.After.Scene.Datetime:yyyy-MM-dd} {c.After.Scene.Id}, NDVI mean {c.After.Ndvi.Mean:0.00}");
+            Console.WriteLine(c.HeadlineEn);
+            Console.WriteLine($"  Mean change {c.Change.MeanChange:+0.00;-0.00;0.00}; rose on {Pct.Of(c.Change.ImprovedShare)}, fell on {Pct.Of(c.Change.DeclinedShare)} (by more than {c.Change.Threshold:0.00}).");
+            foreach (var w in c.Warnings) Console.WriteLine($"Warning: {w}");
+            Console.WriteLine($"\nWrote {Path.GetFullPath(outDir)} (change.png, compare.json, before/, after/)");
+            Console.WriteLine(ReportWriter.AttributionFor(c.After).TrimEnd('.') + ".");
+            return 0;
+        }
+        catch (NoImageFoundException e)
+        {
+            Console.Error.WriteLine(e.Message + " Try a wider --window or a higher --max-cloud.");
             return 3;
         }
         catch (HttpRequestException e)

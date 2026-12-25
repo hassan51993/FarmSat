@@ -10,8 +10,16 @@ namespace FarmSat.Core.Sources;
 /// Layout: healthy crop in most of the field, sand around it. There is one image every 10 days: the crop grows
 /// over the window, one image is cloudy, and in the newest image a patch in the north-east turns weak.
 /// </summary>
-public sealed class DemoImageSource(RangeReaderFactory readers) : IImageSource
+/// <remarks>
+/// The images sit on a fixed calendar counted back from <paramref name="present"/> (default: today, UTC), so every
+/// search window, including the narrow ones a two-date comparison uses, sees the same images.
+/// </remarks>
+public sealed class DemoImageSource(RangeReaderFactory readers, DateOnly? present = null) : IImageSource
 {
+    private readonly DateOnly _present = present ?? DateOnly.FromDateTime(DateTime.UtcNow);
+    /// <summary>The crop grows over this many days before the present.</summary>
+    public const int SeasonDays = 180;
+
     public string Name => "demo";
     public const int StepDays = 10;
     public const int MaxScenes = 18;
@@ -44,7 +52,8 @@ public sealed class DemoImageSource(RangeReaderFactory readers) : IImageSource
         }
 
         var dates = new List<DateOnly>();
-        for (var d = to; d >= from && dates.Count < MaxScenes; d = d.AddDays(-StepDays)) dates.Add(d);
+        for (var d = _present; d >= from && dates.Count < MaxScenes; d = d.AddDays(-StepDays))
+            if (d <= to) dates.Add(d);
         dates.Reverse();
 
         int epsg = Utm.Epsg(zone, north);
@@ -53,16 +62,16 @@ public sealed class DemoImageSource(RangeReaderFactory readers) : IImageSource
         var bounds = new GeoBounds(Math.Min(sw84.Lon, ne84.Lon) - 0.01, sw84.Lat - 0.01, Math.Max(sw84.Lon, ne84.Lon) + 0.01, ne84.Lat + 0.01);
         static ushort Dn(double reflectance) => (ushort)Math.Round((reflectance + 0.1) / 0.0001);
         static double Logistic(double x) => 1 / (1 + Math.Exp(-8 * (x - 0.45)));
-        int span = Math.Max(1, to.DayNumber - from.DayNumber);
+        var seasonStart = _present.AddDays(-SeasonDays);
 
         var items = new List<StacItem>();
         for (int k = 0; k < dates.Count; k++)
         {
             ct.ThrowIfCancellationRequested();
             var date = dates[k];
-            bool newest = k == dates.Count - 1;
-            bool cloudy = dates.Count >= 4 && k == dates.Count - 3;
-            double g = dates.Count == 1 ? 1 : Logistic((date.DayNumber - from.DayNumber) / (double)span) / Logistic(1);
+            bool newest = date == _present;
+            bool cloudy = date == _present.AddDays(-2 * StepDays);
+            double g = Logistic(Math.Clamp((date.DayNumber - seasonStart.DayNumber) / (double)SeasonDays, 0, 1)) / Logistic(1);
 
             var red = new ushort[w * h];
             var nir = new ushort[w * h];
