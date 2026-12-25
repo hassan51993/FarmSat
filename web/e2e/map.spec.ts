@@ -7,7 +7,7 @@ test('coordinates in, health overlay on the map', async ({ page }) => {
   await page.getByTestId('demo').check();
   await page.getByTestId('analyze').click();
 
-  await expect(page.getByTestId('summary')).toHaveText(/حالة الزرع/);
+  await expect(page.getByTestId('summary')).toHaveText(/Vegetation/);
   const overlay = page.locator('img.farmsat-overlay');
   await expect(overlay).toBeVisible();
   const box = await overlay.boundingBox();
@@ -16,12 +16,22 @@ test('coordinates in, health overlay on the map', async ({ page }) => {
 
   await page.getByTestId('layer-savi').click();
   await expect(page.locator('img.farmsat-overlay')).toHaveCount(1);
+
+  // Health over time: the demo crop grows, and a weak patch in the newest image raises an alert.
+  await page.getByTestId('trend').click();
+  await expect(page.getByTestId('trend-chart')).toBeVisible();
+  await expect(page.getByTestId('alert-low-area-up')).toBeVisible();
+
+  // Arabic, right to left, with one click.
+  await page.getByTestId('lang').click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByTestId('summary')).toHaveText(/حالة الزرع/);
 });
 
 test('draw a field on the map, then analyze it', async ({ page }) => {
   // Start zoomed in on the public sample field, so the drawn shape is field-sized (a few hectares).
   await page.goto('/#16/30.4071/30.3908');
-  await page.getByRole('button', { name: 'ارسم على الخريطة' }).click();
+  await page.getByRole('button', { name: 'Draw on the map' }).click();
   await page.getByTestId('draw').click();
 
   const map = page.getByTestId('map');

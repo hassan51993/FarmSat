@@ -32,3 +32,31 @@ export type AnalyzeRequest =
   | { lat: number; lon: number; radiusMeters: number; days?: number; maxCloud?: number; source?: string; name?: string };
 
 export type LayerKey = 'ndvi' | 'savi' | 'trueColor';
+
+export type TrendPoint = {
+  date: string;
+  sceneId: string;
+  ndviMedian: number;
+  ndviMean: number;
+  ndviP10: number;
+  ndviP90: number;
+  saviMedian: number;
+  lowShare: number;
+  validFraction: number;
+  fieldCloudFraction: number;
+};
+
+export type HealthAlert = { kind: string; severity: 'info' | 'warning' | 'high'; date: string; messageAr: string; messageEn: string; value: number | null };
+
+export type Trend = {
+  attribution: string;
+  field: { name: string; areaHectares: number };
+  from: string;
+  to: string;
+  source: string;
+  scenesFound: number;
+  scenesSkippedForCloud: number;
+  points: TrendPoint[];
+  alerts: HealthAlert[];
+  warnings: string[];
+};

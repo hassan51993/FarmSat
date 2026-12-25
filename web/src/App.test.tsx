@@ -27,14 +27,30 @@ const response: AnalyzeResponse = {
   images: { trueColor: png, ndvi: png, savi: png },
 };
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
+
+const trendResponse = {
+  trend: {
+    attribution: 'Demo data', field: { name: 'field', areaHectares: 24.6 }, from: '2026-06-27', to: '2026-12-24', source: 'demo',
+    scenesFound: 4, scenesSkippedForCloud: 1,
+    points: [
+      { date: '2026-11-24', sceneId: 'A', ndviMedian: 0.6, ndviMean: 0.6, ndviP10: 0.5, ndviP90: 0.7, saviMedian: 0.4, lowShare: 0.02, validFraction: 1, fieldCloudFraction: 0 },
+      { date: '2026-12-04', sceneId: 'B', ndviMedian: 0.7, ndviMean: 0.7, ndviP10: 0.6, ndviP90: 0.8, saviMedian: 0.45, lowShare: 0.01, validFraction: 1, fieldCloudFraction: 0 },
+      { date: '2026-12-24', sceneId: 'C', ndviMedian: 0.72, ndviMean: 0.7, ndviP10: 0.2, ndviP90: 0.8, saviMedian: 0.45, lowShare: 0.14, validFraction: 1, fieldCloudFraction: 0 },
+    ],
+    alerts: [{ kind: 'low-area-up', severity: 'warning', date: '2026-12-24', messageAr: 'الجزء الضعيف زاد', messageEn: 'The weak part grew', value: 0.13 }],
+    warnings: [],
+  },
+};
 
 describe('map flow', () => {
   it('sends the coordinates, then shows the summary and the NDVI overlay on the map', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(response), { status: 200 }));
+    localStorage.setItem('farmsat.lang', 'ar');
     render(<App />);
 
     expect(screen.getByTestId('wip').textContent).toContain('Work in progress');
+    expect(document.documentElement.dir).toBe('rtl');
     fireEvent.change(screen.getByTestId('latlon'), { target: { value: '30.4071, 30.3908' } });
     fireEvent.change(screen.getByTestId('radius'), { target: { value: '280' } });
     fireEvent.click(screen.getByTestId('analyze'));
@@ -50,6 +66,33 @@ describe('map flow', () => {
 
     fireEvent.click(screen.getByTestId('layer-trueColor'));
     await waitFor(() => expect(document.querySelectorAll('img.farmsat-overlay').length).toBe(1));
+  });
+
+  it('speaks English by default, switches to Arabic, and shows the trend with its alert', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(response), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(trendResponse), { status: 200 }));
+    render(<App />);
+    expect(screen.getByTestId('analyze').textContent).toBe('Analyze the field');
+    expect(document.documentElement.dir).toBe('ltr');
+
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('summary').textContent).toBe('Vegetation looks healthy.'));
+
+    fireEvent.click(screen.getByTestId('trend'));
+    await waitFor(() => expect(screen.getByTestId('trend-chart')).toBeTruthy());
+    expect((fetchMock.mock.calls[1][0] as string)).toBe('/api/trend');
+    expect(JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string)).toMatchObject({ lat: 30.4071, days: 180 });
+    expect(screen.getByTestId('alert-low-area-up').textContent).toContain('The weak part grew');
+    expect(document.querySelectorAll('[data-testid="trend-alert-dot"]').length).toBe(1);
+    expect(screen.getByTestId('trend-table').querySelectorAll('tbody tr').length).toBe(3);
+
+    fireEvent.click(screen.getByTestId('lang'));
+    expect(screen.getByTestId('summary').textContent).toBe('حالة الزرع كويسة.');
+    expect(screen.getByTestId('alert-low-area-up').textContent).toContain('الجزء الضعيف زاد');
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(localStorage.getItem('farmsat.lang')).toBe('ar');
   });
 
   it('shows the server message when no image is found', async () => {

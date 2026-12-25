@@ -16,6 +16,7 @@ static class Cli
       farmsat check --geojson field.geojson [options]
       farmsat check --kml field.kml [options]
       farmsat check --lat 30.40 --lon 30.37 --radius 400 [options]
+      farmsat trend --geojson field.geojson [--days 180] [--fail-on-alert] [options]
 
     Options:
       --out <folder>        Output folder (default: farmsat-output)
@@ -25,13 +26,15 @@ static class Cli
       --source <name>       auto | earth-search | aws-bucket | demo (default: auto)
       --name <text>         Field name for the report
 
-    Output: truecolor.png, ndvi.png, savi.png, ndvi.tif, report.json, report.md, report.html
+    check writes: truecolor.png, ndvi.png, savi.png, ndvi.tif, report.json, report.md, report.html
+    trend writes: trend.json, trend.csv (one row per clear image) and prints any health alerts.
+                  --fail-on-alert exits with code 5 when a warning or high alert fires (for cron jobs).
     """;
 
     public static async Task<int> RunAsync(string[] args)
     {
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help") { Console.WriteLine(Help); return 0; }
-        if (args[0] != "check") { Console.Error.WriteLine($"Unknown command '{args[0]}'.\n\n{Help}"); return 2; }
+        if (args[0] is not ("check" or "trend")) { Console.Error.WriteLine($"Unknown command '{args[0]}'.\n\n{Help}"); return 2; }
 
         var opts = ParseOptions(args.Skip(1).ToArray());
         if (opts is null) return 2;
@@ -45,6 +48,7 @@ static class Cli
         }
 
         string source = opts.GetValueOrDefault("source", "auto");
+        if (args[0] == "trend") return await TrendAsync(field, source, opts);
         var analysisOptions = new AnalysisOptions
         {
             Days = int.Parse(opts.GetValueOrDefault("days", "45"), CultureInfo.InvariantCulture),
@@ -68,12 +72,50 @@ static class Cli
             foreach (var d in result.Summary.DetailsEn) Console.WriteLine($"  - {d}");
             foreach (var w in result.Warnings) Console.WriteLine($"Warning: {w}");
             Console.WriteLine($"\nWrote {Path.GetFullPath(outDir)} (open report.html)");
-            Console.WriteLine(ReportWriter.AttributionFor(result) + ".");
+            Console.WriteLine(ReportWriter.AttributionFor(result).TrimEnd('.') + ".");
             return 0;
         }
         catch (NoImageFoundException e)
         {
             Console.Error.WriteLine(e.Message + " Try --days 90 or a higher --max-cloud.");
+            return 3;
+        }
+        catch (HttpRequestException e)
+        {
+            Console.Error.WriteLine($"Network problem: {e.Message}");
+            return 4;
+        }
+    }
+
+    private static async Task<int> TrendAsync(Field field, string source, Dictionary<string, string> opts)
+    {
+        var options = new TrendOptions
+        {
+            Days = int.Parse(opts.GetValueOrDefault("days", "180"), CultureInfo.InvariantCulture),
+            MaxFieldCloud = double.Parse(opts.GetValueOrDefault("max-cloud", "0.3"), CultureInfo.InvariantCulture),
+            To = opts.TryGetValue("to", out var to) ? DateOnly.Parse(to, CultureInfo.InvariantCulture) : null,
+        };
+        string outDir = opts.GetValueOrDefault("out", "farmsat-output");
+        Console.WriteLine($"Field '{field.Name}', {field.AreaHectares():0.0} ha. Reading every clear image from {source} in the last {options.Days} days...");
+        using var http = FarmSatServices.CreateHttpClient();
+        try
+        {
+            var t = await FarmSatServices.CreateAnalyzer(source, http).TrendAsync(field, options);
+            ReportWriter.WriteTrend(t, outDir);
+            Console.WriteLine($"\n{t.Points.Count} clear images ({t.ScenesFound} dates found, {t.ScenesSkippedForCloud} too cloudy).");
+            Console.WriteLine("date        NDVI median  low share");
+            foreach (var p in t.Points) Console.WriteLine($"{p.Date:yyyy-MM-dd}  {p.NdviMedian,11:0.00}  {Pct.Of(p.LowShare),9}");
+            foreach (var a in t.Alerts) Console.WriteLine($"Alert ({a.Severity}): {a.MessageEn}");
+            if (t.Alerts.Count == 0) Console.WriteLine("No health alerts.");
+            foreach (var w in t.Warnings) Console.WriteLine($"Warning: {w}");
+            Console.WriteLine($"\nWrote {Path.GetFullPath(outDir)} (trend.json, trend.csv)");
+            Console.WriteLine(ReportWriter.AttributionFor(t).TrimEnd('.') + ".");
+            bool fail = opts.GetValueOrDefault("fail-on-alert", "false") is "true" or "1" or "yes";
+            return fail && t.Alerts.Any(a => a.Severity is "warning" or "high") ? 5 : 0;
+        }
+        catch (NoImageFoundException e)
+        {
+            Console.Error.WriteLine(e.Message + " Try a longer --days.");
             return 3;
         }
         catch (HttpRequestException e)
@@ -102,6 +144,7 @@ static class Cli
         var d = new Dictionary<string, string>();
         for (int i = 0; i < args.Length; i++)
         {
+            if (args[i] == "--fail-on-alert") { d["fail-on-alert"] = "true"; continue; }
             if (!args[i].StartsWith("--") || i + 1 >= args.Length)
             {
                 Console.Error.WriteLine($"Unexpected argument '{args[i]}'.\n\n{Help}");

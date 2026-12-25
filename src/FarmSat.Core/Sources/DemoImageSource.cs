@@ -5,13 +5,16 @@ using FarmSat.Core.Stac;
 namespace FarmSat.Core.Sources;
 
 /// <summary>
-/// A made-up scene around any field, built in memory. It needs no network, so the web demo, the tests and
-/// the end-to-end browser test run anywhere. It is clearly labelled as demo data in every result.
-/// Layout: healthy crop in most of the field, a weak patch in the north-east, sand around it.
+/// Made-up scenes around any field, built in memory. They need no network, so the web demo, the tests and
+/// the end-to-end browser test run anywhere. Every result made from them is labelled as demo data.
+/// Layout: healthy crop in most of the field, sand around it. There is one image every 10 days: the crop grows
+/// over the window, one image is cloudy, and in the newest image a patch in the north-east turns weak.
 /// </summary>
 public sealed class DemoImageSource(RangeReaderFactory readers) : IImageSource
 {
     public string Name => "demo";
+    public const int StepDays = 10;
+    public const int MaxScenes = 18;
 
     public Task<IReadOnlyList<StacItem>> SearchAsync(Field field, DateOnly from, DateOnly to, CancellationToken ct = default)
     {
@@ -26,50 +29,81 @@ public sealed class DemoImageSource(RangeReaderFactory readers) : IImageSource
         double halfW = (pts.Max(p => p.Easting) - pts.Min(p => p.Easting)) / 2;
         double halfH = (pts.Max(p => p.Northing) - pts.Min(p => p.Northing)) / 2;
 
-        var red = new ushort[w * h];
-        var nir = new ushort[w * h];
-        var rgb = new ushort[w * h * 3];
-        static ushort Dn(double reflectance) => (ushort)Math.Round((reflectance + 0.1) / 0.0001);
-
+        // 0 = sand, 1 = crop, 2 = crop that turns weak in the newest image.
+        var kind = new byte[w * h];
+        var ripple = new float[w * h];
         for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++)
         {
             double e = minE + (x + 0.5) * 10, n = maxN - (y + 0.5) * 10;
             var p = Utm.Inverse(e, n, zone, north);
-            double rr, nn;
-            if (!field.Contains(p.Lon, p.Lat)) { rr = 0.30; nn = 0.36; }                                   // sand
-            else if (e > cE + halfW * 0.25 && n > cN + halfH * 0.25) { rr = 0.15; nn = 0.23; }             // weak patch, NE
-            else { double ripple = 0.03 * Math.Sin(e / 60) * Math.Cos(n / 60); rr = 0.05; nn = 0.36 + ripple; } // healthy
             int i = y * w + x;
-            red[i] = Dn(rr);
-            nir[i] = Dn(nn);
-            rgb[i * 3] = (ushort)Math.Clamp(rr * 700, 0, 255);
-            rgb[i * 3 + 1] = (ushort)Math.Clamp((nn - rr) * 500 + rr * 500, 0, 255);
-            rgb[i * 3 + 2] = (ushort)Math.Clamp(rr * 450, 0, 255);
+            if (!field.Contains(p.Lon, p.Lat)) continue;
+            kind[i] = (byte)(e > cE + halfW * 0.25 && n > cN + halfH * 0.25 ? 2 : 1);
+            ripple[i] = (float)(0.03 * Math.Sin(e / 60) * Math.Cos(n / 60));
         }
 
-        int sw = w / 2, sh = h / 2;
-        var scl = new ushort[sw * sh];
-        for (int i = 0; i < scl.Length; i++) scl[i] = 4; // vegetation class; no cloud in the demo
-        int epsg = Utm.Epsg(zone, north);
-        string id = $"DEMO_{zone}{(north ? 'N' : 'S')}_{to:yyyyMMdd}";
-        readers.RegisterMemory($"memory://{id}/red", CogWriter.Write(red, w, h, 1, 16, minE, maxN, 10, epsg));
-        readers.RegisterMemory($"memory://{id}/nir", CogWriter.Write(nir, w, h, 1, 16, minE, maxN, 10, epsg));
-        readers.RegisterMemory($"memory://{id}/visual", CogWriter.Write(rgb, w, h, 3, 8, minE, maxN, 10, epsg));
-        readers.RegisterMemory($"memory://{id}/scl", CogWriter.Write(scl, sw, sh, 1, 8, minE, maxN, 20, epsg));
+        var dates = new List<DateOnly>();
+        for (var d = to; d >= from && dates.Count < MaxScenes; d = d.AddDays(-StepDays)) dates.Add(d);
+        dates.Reverse();
 
+        int epsg = Utm.Epsg(zone, north);
         var sw84 = Utm.Inverse(minE, minN, zone, north);
         var ne84 = Utm.Inverse(maxE, maxN, zone, north);
-        var item = new StacItem(id, new DateTimeOffset(to.ToDateTime(new TimeOnly(8, 30)), TimeSpan.Zero), 0, epsg,
-            new GeoBounds(Math.Min(sw84.Lon, ne84.Lon) - 0.01, sw84.Lat - 0.01, Math.Max(sw84.Lon, ne84.Lon) + 0.01, ne84.Lat + 0.01),
-            "demo", "demo",
-            new Dictionary<string, StacAsset>
+        var bounds = new GeoBounds(Math.Min(sw84.Lon, ne84.Lon) - 0.01, sw84.Lat - 0.01, Math.Max(sw84.Lon, ne84.Lon) + 0.01, ne84.Lat + 0.01);
+        static ushort Dn(double reflectance) => (ushort)Math.Round((reflectance + 0.1) / 0.0001);
+        static double Logistic(double x) => 1 / (1 + Math.Exp(-8 * (x - 0.45)));
+        int span = Math.Max(1, to.DayNumber - from.DayNumber);
+
+        var items = new List<StacItem>();
+        for (int k = 0; k < dates.Count; k++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var date = dates[k];
+            bool newest = k == dates.Count - 1;
+            bool cloudy = dates.Count >= 4 && k == dates.Count - 3;
+            double g = dates.Count == 1 ? 1 : Logistic((date.DayNumber - from.DayNumber) / (double)span) / Logistic(1);
+
+            var red = new ushort[w * h];
+            var nir = new ushort[w * h];
+            var rgb = newest ? new ushort[w * h * 3] : null;
+            for (int i = 0; i < w * h; i++)
+            {
+                double rr, nn;
+                if (kind[i] == 0) { rr = 0.30; nn = 0.36; }                                   // sand
+                else if (kind[i] == 2 && newest) { rr = 0.15; nn = 0.23; }                    // the weak patch
+                else { rr = 0.10 - 0.05 * g; nn = 0.20 + 0.16 * g + ripple[i] * g; }         // growing crop
+                red[i] = Dn(rr);
+                nir[i] = Dn(nn);
+                if (rgb is null) continue;
+                rgb[i * 3] = (ushort)Math.Clamp(rr * 700, 0, 255);
+                rgb[i * 3 + 1] = (ushort)Math.Clamp((nn - rr) * 500 + rr * 500, 0, 255);
+                rgb[i * 3 + 2] = (ushort)Math.Clamp(rr * 450, 0, 255);
+            }
+
+            int sw = w / 2, sh = h / 2;
+            var scl = new ushort[sw * sh];
+            Array.Fill(scl, (ushort)(cloudy ? 9 : 4)); // 9 = cloud, 4 = vegetation
+
+            string id = $"DEMO_{zone}{(north ? 'N' : 'S')}_{date:yyyyMMdd}";
+            readers.RegisterMemory($"memory://{id}/red", CogWriter.Write(red, w, h, 1, 16, minE, maxN, 10, epsg));
+            readers.RegisterMemory($"memory://{id}/nir", CogWriter.Write(nir, w, h, 1, 16, minE, maxN, 10, epsg));
+            readers.RegisterMemory($"memory://{id}/scl", CogWriter.Write(scl, sw, sh, 1, 8, minE, maxN, 20, epsg));
+            var assets = new Dictionary<string, StacAsset>
             {
                 ["red"] = new($"memory://{id}/red", 0.0001, -0.1),
                 ["nir"] = new($"memory://{id}/nir", 0.0001, -0.1),
-                ["visual"] = new($"memory://{id}/visual"),
                 ["scl"] = new($"memory://{id}/scl"),
-            });
-        return Task.FromResult<IReadOnlyList<StacItem>>([item]);
+            };
+            if (rgb is not null)
+            {
+                readers.RegisterMemory($"memory://{id}/visual", CogWriter.Write(rgb, w, h, 3, 8, minE, maxN, 10, epsg));
+                assets["visual"] = new($"memory://{id}/visual");
+            }
+            items.Add(new StacItem(id, new DateTimeOffset(date.ToDateTime(new TimeOnly(8, 30)), TimeSpan.Zero), cloudy ? 80 : 0, epsg,
+                bounds, "demo", "demo", assets));
+        }
+        items.Reverse(); // newest first, like the real sources
+        return Task.FromResult<IReadOnlyList<StacItem>>(items);
     }
 }

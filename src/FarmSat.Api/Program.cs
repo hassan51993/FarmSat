@@ -20,14 +20,7 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok", version = "0.1.0
 
 app.MapPost("/api/analyze", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
 {
-    Field field;
-    try { field = req.ToField(); }
-    catch (Exception e) when (e is FormatException or ArgumentException or JsonException or KeyNotFoundException or InvalidOperationException)
-    {
-        return Results.BadRequest(new { error = "field", message = e.Message });
-    }
-    double area = field.AreaHectares();
-    if (area > 10_000) return Results.BadRequest(new { error = "field", message = $"The field is {area:0} ha. The limit is 10,000 ha." });
+    if (FieldFrom(req, out var field) is { } bad) return bad;
 
     // The server's source is the default; a request may only switch to the offline demo.
     string source = req.Source == "demo" ? "demo" : defaultSource;
@@ -62,8 +55,45 @@ app.MapPost("/api/analyze", async (AnalyzeRequest req, HttpClient http, Cancella
     }
 });
 
+app.MapPost("/api/trend", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
+{
+    if (FieldFrom(req, out var field) is { } bad) return bad;
+    string source = req.Source == "demo" ? "demo" : defaultSource;
+    var analyzer = FarmSatServices.CreateAnalyzer(source, http);
+    var options = new TrendOptions
+    {
+        Days = Math.Clamp(req.Days ?? 180, 30, 400),
+        MaxFieldCloud = Math.Clamp(req.MaxCloud ?? 0.3, 0, 1),
+    };
+    try
+    {
+        var t = await analyzer.TrendAsync(field, options, ct);
+        return Results.Ok(new { trend = ReportWriter.ToJsonModel(t) });
+    }
+    catch (NoImageFoundException e)
+    {
+        return Results.NotFound(new { error = "no-image", message = e.Message });
+    }
+    catch (HttpRequestException e)
+    {
+        return Results.Problem(title: "Image source unreachable", detail: e.Message, statusCode: 502);
+    }
+});
+
 app.MapFallbackToFile("index.html");
 app.Run();
+
+static IResult? FieldFrom(AnalyzeRequest req, out Field field)
+{
+    try { field = req.ToField(); }
+    catch (Exception e) when (e is FormatException or ArgumentException or JsonException or KeyNotFoundException or InvalidOperationException)
+    {
+        field = null!;
+        return Results.BadRequest(new { error = "field", message = e.Message });
+    }
+    double area = field.AreaHectares();
+    return area > 10_000 ? Results.BadRequest(new { error = "field", message = $"The field is {area:0} ha. The limit is 10,000 ha." }) : null;
+}
 
 public sealed record AnalyzeRequest(JsonElement? Geometry, double? Lat, double? Lon, double? RadiusMeters, int? Days, double? MaxCloud, string? Source, string? Name)
 {

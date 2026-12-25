@@ -56,15 +56,8 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
             ? await ReadSampledAsync(item.Asset("visual"), item, grid, ct).ConfigureAwait(false)
             : null;
 
-        var (redAsset, nirAsset) = (item.Asset("red"), item.Asset("nir"));
-        if (redAsset.Offset != 0 && red.ShareBelow(1000) >= 0.01)
-        {
-            // The metadata says "subtract 0.1", but many red values are already under DN 1000, which would make
-            // reflectance negative. That means this file has the offset removed already, so do not apply it again.
-            redAsset = redAsset with { Offset = 0 };
-            nirAsset = nirAsset with { Offset = 0 };
-            warnings.Add("Pixel values already had the processing-baseline offset removed; it was not applied twice.");
-        }
+        var (redAsset, nirAsset, offsetFixed) = ResolveOffsets(item, red);
+        if (offsetFixed) warnings.Add("Pixel values already had the processing-baseline offset removed; it was not applied twice.");
         return Compute(field, item, sourceName, grid, scl, red, nir, visual, redAsset, nirAsset, warnings, scenes);
     }
 
@@ -74,28 +67,7 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
         SampledBand red, SampledBand nir, SampledBand? visual, StacAsset redAsset, StacAsset nirAsset,
         List<string> warnings, IReadOnlyList<StacItem> scenes)
     {
-        int n = grid.Width * grid.Height;
-        var ndvi = new float[n];
-        var savi = new float[n];
-        Array.Fill(ndvi, float.NaN);
-        Array.Fill(savi, float.NaN);
-        int inside = 0, valid = 0;
-
-        for (int i = 0; i < n; i++)
-        {
-            if (!grid.Inside[i]) continue;
-            inside++;
-            ushort r = red.Values[i], nr = nir.Values[i], c = scl.Values[i];
-            if (r == redAsset.Nodata || nr == nirAsset.Nodata || Indices.IsSclInvalid(c)) continue;
-            double rr = r * redAsset.Scale + redAsset.Offset;
-            double nn = nr * nirAsset.Scale + nirAsset.Offset;
-            double v = Indices.Ndvi(rr, nn);
-            if (double.IsNaN(v)) continue;
-            ndvi[i] = (float)Math.Clamp(v, -1, 1);
-            savi[i] = (float)Math.Clamp(Indices.Savi(rr, nn), -1.5, 1.5);
-            valid++;
-        }
-
+        var (ndvi, savi, inside, valid) = ComputeIndices(grid, scl, red, nir, redAsset, nirAsset);
         double validFraction = inside == 0 ? 0 : (double)valid / inside;
         if (valid == 0) throw new NoImageFoundException("The chosen image has no clear pixels over the field.");
         if (validFraction < 0.5) warnings.Add($"Only {Pct.Of(validFraction)} of the field is clear in this image, so the numbers are rough.");
@@ -129,6 +101,125 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
             ndvi,
             warnings,
             scenes);
+    }
+
+    private static (StacAsset Red, StacAsset Nir, bool Fixed) ResolveOffsets(StacItem item, SampledBand red)
+    {
+        var (redAsset, nirAsset) = (item.Asset("red"), item.Asset("nir"));
+        if (redAsset.Offset != 0 && red.ShareBelow(1000) >= 0.01)
+        {
+            // The metadata says "subtract 0.1", but many red values are already under DN 1000, which would make
+            // reflectance negative. That means this file has the offset removed already, so do not apply it again.
+            return (redAsset with { Offset = 0 }, nirAsset with { Offset = 0 }, true);
+        }
+        return (redAsset, nirAsset, false);
+    }
+
+    private static (float[] Ndvi, float[] Savi, int Inside, int Valid) ComputeIndices(OutputGrid grid, SceneSample scl,
+        SampledBand red, SampledBand nir, StacAsset redAsset, StacAsset nirAsset)
+    {
+        int n = grid.Width * grid.Height;
+        var ndvi = new float[n];
+        var savi = new float[n];
+        Array.Fill(ndvi, float.NaN);
+        Array.Fill(savi, float.NaN);
+        int inside = 0, valid = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (!grid.Inside[i]) continue;
+            inside++;
+            ushort r = red.Values[i], nr = nir.Values[i], c = scl.Values[i];
+            if (r == redAsset.Nodata || nr == nirAsset.Nodata || Indices.IsSclInvalid(c)) continue;
+            double rr = r * redAsset.Scale + redAsset.Offset;
+            double nn = nr * nirAsset.Scale + nirAsset.Offset;
+            double v = Indices.Ndvi(rr, nn);
+            if (double.IsNaN(v)) continue;
+            ndvi[i] = (float)Math.Clamp(v, -1, 1);
+            savi[i] = (float)Math.Clamp(Indices.Savi(rr, nn), -1.5, 1.5);
+            valid++;
+        }
+        return (ndvi, savi, inside, valid);
+    }
+
+    /// <summary>
+    /// Crop health over time: every clear image of the field in the window, oldest first, with simple alerts
+    /// when the newest image looks worse than the ones before it.
+    /// </summary>
+    public async Task<TrendResult> TrendAsync(Field field, TrendOptions? options = null, CancellationToken ct = default)
+    {
+        options ??= new TrendOptions();
+        var to = options.To ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var from = to.AddDays(-options.Days);
+        var grid = OutputGrid.For(field, options.PixelMeters, options.MaxImageSide);
+        if (grid.InsideCount == 0) throw new ArgumentException("The field is too small for 10 m pixels.");
+
+        var scenes = await source.SearchAsync(field, from, to, options.MaxScenesToRead * 3, ct).ConfigureAwait(false);
+        string sourceName = source is FallbackImageSource fb ? fb.LastUsed ?? source.Name : source.Name;
+
+        // One scene per day: neighbouring tiles of the same pass are the same image.
+        var byDate = scenes
+            .Where(s => s.CloudCover <= options.MaxSceneCloud && s.Assets.ContainsKey("red") && s.Assets.ContainsKey("nir") && s.Assets.ContainsKey("scl"))
+            .GroupBy(s => DateOnly.FromDateTime(s.Datetime.UtcDateTime))
+            .Select(g => g.ToList())
+            .OrderBy(g => g[0].Datetime)
+            .ToList();
+        if (byDate.Count == 0)
+            throw new NoImageFoundException($"No Sentinel-2 image found over the field between {from:yyyy-MM-dd} and {to:yyyy-MM-dd}.");
+
+        var warnings = new List<string>();
+        var picked = Spread(byDate, options.MaxScenesToRead);
+        if (picked.Count < byDate.Count)
+            warnings.Add($"{byDate.Count} image dates found; {picked.Count} spread over the window were read.");
+
+        var points = new TrendPoint?[picked.Count];
+        int cloudy = 0, offsetFixes = 0;
+        await Parallel.ForEachAsync(Enumerable.Range(0, picked.Count),
+            new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.Parallelism), CancellationToken = ct },
+            async (k, token) =>
+            {
+                // Of the tiles for this date, use the one that covers most of the field.
+                (StacItem item, SceneSample scl)? bestTile = null;
+                foreach (var tile in picked[k])
+                {
+                    var sample = await SampleSclAsync(tile, grid, token).ConfigureAwait(false);
+                    if (bestTile is null || sample.Coverage > bestTile.Value.scl.Coverage) bestTile = (tile, sample);
+                    if (sample.Coverage >= 0.98) break;
+                }
+                var (item, scl) = bestTile!.Value;
+                if (scl.Coverage < 0.5) return;
+                if (scl.CloudFraction > options.MaxFieldCloud) { Interlocked.Increment(ref cloudy); return; }
+
+                var red = await ReadSampledAsync(item.Asset("red"), item, grid, token, padding: 64).ConfigureAwait(false);
+                var nir = await ReadSampledAsync(item.Asset("nir"), item, grid, token).ConfigureAwait(false);
+                var (redAsset, nirAsset, fixedOffset) = ResolveOffsets(item, red);
+                if (fixedOffset) Interlocked.Increment(ref offsetFixes);
+                var (ndvi, savi, inside, valid) = ComputeIndices(grid, scl, red, nir, redAsset, nirAsset);
+                if (valid == 0 || (double)valid / inside < 0.5) { Interlocked.Increment(ref cloudy); return; }
+
+                var n = Stats(ndvi);
+                int low = ndvi.Count(v => !float.IsNaN(v) && v < 0.30);
+                points[k] = new TrendPoint(
+                    DateOnly.FromDateTime(item.Datetime.UtcDateTime), item.Id,
+                    n.Median, n.Mean, n.P10, n.P90, Stats(savi).Median,
+                    Math.Round((double)low / valid, 3), Math.Round((double)valid / inside, 3), Math.Round(scl.CloudFraction, 3));
+            }).ConfigureAwait(false);
+
+        var series = points.OfType<TrendPoint>().OrderBy(p => p.Date).ToList();
+        if (offsetFixes > 0) warnings.Add("Some images already had the processing-baseline offset removed; it was not applied twice.");
+        if (series.Count == 0) warnings.Add("Every image in the window was too cloudy over the field.");
+        else if (series.Count < 3) warnings.Add("Fewer than three clear images, so the trend is rough.");
+
+        return new TrendResult(field.Name, field.AreaHectares(), from, to, sourceName, series, byDate.Count, cloudy,
+            TrendAlerts.Detect(series, to, options.Alerts), warnings);
+    }
+
+    /// <summary>Keeps at most <paramref name="max"/> items spread evenly, always keeping the newest.</summary>
+    private static List<T> Spread<T>(List<T> items, int max)
+    {
+        if (items.Count <= max || max < 2) return items.Count <= max ? items : [items[^1]];
+        var keep = new List<T>(max);
+        for (int i = 0; i < max; i++) keep.Add(items[(int)Math.Round(i * (items.Count - 1) / (double)(max - 1))]);
+        return keep.Distinct().ToList();
     }
 
     private static IndexStats Stats(float[] values)

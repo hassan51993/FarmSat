@@ -57,4 +57,21 @@ public class ApiTests : IClassFixture<ApiTests.DemoApi>
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/analyze", new { lat = 30.4 })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/analyze", new { lat = 30.4, lon = 30.39, radiusMeters = 19000 })).StatusCode);
     }
+
+    [Fact]
+    public async Task Trend_returns_points_oldest_first_and_alerts()
+    {
+        var resp = await _client.PostAsJsonAsync("/api/trend", new { lat = 30.4071, lon = 30.3908, radiusMeters = 280, days = 120 });
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var trend = (await resp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("trend");
+
+        var points = trend.GetProperty("points").EnumerateArray().ToList();
+        Assert.True(points.Count >= 10, $"{points.Count} points");
+        var dates = points.Select(p => DateOnly.Parse(p.GetProperty("date").GetString()!)).ToList();
+        Assert.Equal(dates.Order(), dates);
+        Assert.True(points[0].GetProperty("ndviMedian").GetDouble() < points[^2].GetProperty("ndviMedian").GetDouble());
+        Assert.Equal("low-area-up", trend.GetProperty("alerts")[0].GetProperty("kind").GetString());
+        Assert.StartsWith("Demo data", trend.GetProperty("attribution").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/trend", new { lon = 30.39 })).StatusCode);
+    }
 }

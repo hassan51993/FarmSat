@@ -49,6 +49,13 @@ public class StacAndSourceTests
         Assert.Equal("sentinel-2-l2a", doc.RootElement.GetProperty("collections")[0].GetString());
         Assert.Equal("Polygon", doc.RootElement.GetProperty("intersects").GetProperty("type").GetString());
         Assert.Equal("2026-11-01T00:00:00Z/2026-12-24T23:59:59Z", doc.RootElement.GetProperty("datetime").GetString());
+        Assert.Equal(50, doc.RootElement.GetProperty("limit").GetInt32());
+
+        // A longer search (the trend) asks for more results, through the fallback source too.
+        IImageSource fallback = new FallbackImageSource(source);
+        await fallback.SearchAsync(field, new DateOnly(2026, 6, 1), new DateOnly(2026, 12, 24), 108);
+        using var doc2 = JsonDocument.Parse(handler.Requests[^1].Body!);
+        Assert.Equal(108, doc2.RootElement.GetProperty("limit").GetInt32());
     }
 
     [Fact]

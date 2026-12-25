@@ -47,6 +47,45 @@ public static class ReportWriter
         legend = ColorRamp.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
     };
 
+    public static string AttributionFor(TrendResult t) => t.Source == "demo"
+        ? "Demo data: made-up scenes, not real satellite images."
+        : t.From.Year == t.To.Year ? $"{Attribution} {t.To.Year}" : $"{Attribution} {t.From.Year}-{t.To.Year}";
+
+    public static object ToJsonModel(TrendResult t) => new
+    {
+        tool = "FarmSat",
+        version = typeof(ReportWriter).Assembly.GetName().Version?.ToString(3),
+        disclaimer = Disclaimer,
+        attribution = AttributionFor(t),
+        field = new { name = t.FieldName, areaHectares = Math.Round(t.AreaHectares, 2) },
+        from = t.From,
+        to = t.To,
+        source = t.Source,
+        scenesFound = t.ScenesFound,
+        scenesSkippedForCloud = t.ScenesSkippedForCloud,
+        points = t.Points,
+        alerts = t.Alerts,
+        warnings = t.Warnings,
+    };
+
+    /// <summary>One row per clear image, for a spreadsheet.</summary>
+    public static string TrendCsv(TrendResult t)
+    {
+        var sb = new StringBuilder("date,scene_id,ndvi_median,ndvi_mean,ndvi_p10,ndvi_p90,savi_median,low_share,valid_fraction,field_cloud_fraction\n");
+        foreach (var p in t.Points)
+            sb.AppendLine(string.Join(',', p.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), p.SceneId,
+                F(p.NdviMedian), F(p.NdviMean), F(p.NdviP10), F(p.NdviP90), F(p.SaviMedian), F(p.LowShare), F(p.ValidFraction), F(p.FieldCloudFraction)));
+        return sb.ToString();
+        static string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+    }
+
+    public static void WriteTrend(TrendResult t, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "trend.json"), JsonSerializer.Serialize(ToJsonModel(t), Json));
+        File.WriteAllText(Path.Combine(folder, "trend.csv"), TrendCsv(t));
+    }
+
     public static void WriteFolder(AnalysisResult r, string folder)
     {
         Directory.CreateDirectory(folder);

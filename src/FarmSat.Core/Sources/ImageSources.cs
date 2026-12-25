@@ -12,6 +12,10 @@ public interface IImageSource
 {
     string Name { get; }
     Task<IReadOnlyList<StacItem>> SearchAsync(Field field, DateOnly from, DateOnly to, CancellationToken ct = default);
+
+    /// <summary>The same search, asking for up to <paramref name="maxResults"/> scenes. Sources that cap their results honour it.</summary>
+    Task<IReadOnlyList<StacItem>> SearchAsync(Field field, DateOnly from, DateOnly to, int maxResults, CancellationToken ct = default) =>
+        SearchAsync(field, from, to, ct);
 }
 
 /// <summary>Element 84 Earth Search STAC API (public, no account).</summary>
@@ -20,14 +24,17 @@ public sealed class EarthSearchSource(HttpClient http, string baseUrl = EarthSea
     public const string DefaultUrl = "https://earth-search.aws.element84.com/v1";
     public string Name => "earth-search";
 
-    public async Task<IReadOnlyList<StacItem>> SearchAsync(Field field, DateOnly from, DateOnly to, CancellationToken ct = default)
+    public Task<IReadOnlyList<StacItem>> SearchAsync(Field field, DateOnly from, DateOnly to, CancellationToken ct = default) =>
+        SearchAsync(field, from, to, 50, ct);
+
+    public async Task<IReadOnlyList<StacItem>> SearchAsync(Field field, DateOnly from, DateOnly to, int maxResults, CancellationToken ct = default)
     {
         var body = new
         {
             collections = new[] { "sentinel-2-l2a" },
             intersects = field.ToGeoJsonGeometry(),
             datetime = $"{from:yyyy-MM-dd}T00:00:00Z/{to:yyyy-MM-dd}T23:59:59Z",
-            limit = 50,
+            limit = Math.Clamp(maxResults, 1, 250),
             sortby = new[] { new { field = "properties.datetime", direction = "desc" } },
         };
         using var resp = await http.PostAsJsonAsync($"{baseUrl.TrimEnd('/')}/search", body, ct).ConfigureAwait(false);
@@ -51,7 +58,10 @@ public sealed class SentinelCogsBucketSource(HttpClient http, string bucketUrl =
     private const string Root = "sentinel-s2-l2a-cogs";
     public string Name => "aws-bucket";
 
-    public async Task<IReadOnlyList<StacItem>> SearchAsync(Field field, DateOnly from, DateOnly to, CancellationToken ct = default)
+    public Task<IReadOnlyList<StacItem>> SearchAsync(Field field, DateOnly from, DateOnly to, CancellationToken ct = default) =>
+        SearchAsync(field, from, to, maxScenes, ct);
+
+    public async Task<IReadOnlyList<StacItem>> SearchAsync(Field field, DateOnly from, DateOnly to, int maxResults, CancellationToken ct = default)
     {
         var b = field.Bounds;
         var tiles = new[]
@@ -77,7 +87,7 @@ public sealed class SentinelCogsBucketSource(HttpClient http, string bucketUrl =
             }
         }
 
-        var newest = scenes.OrderByDescending(s => s.date).Take(maxScenes).ToList();
+        var newest = scenes.OrderByDescending(s => s.date).Take(Math.Max(1, maxResults)).ToList();
         var items = await Task.WhenAll(newest.Select(async s =>
         {
             try
@@ -121,14 +131,22 @@ public sealed class FallbackImageSource(params IImageSource[] sources) : IImageS
     public string? LastUsed { get; private set; }
     public List<string> Errors { get; } = [];
 
-    public async Task<IReadOnlyList<StacItem>> SearchAsync(Field field, DateOnly from, DateOnly to, CancellationToken ct = default)
+    public Task<IReadOnlyList<StacItem>> SearchAsync(Field field, DateOnly from, DateOnly to, CancellationToken ct = default) =>
+        SearchAsync(field, from, to, null, ct);
+
+    public Task<IReadOnlyList<StacItem>> SearchAsync(Field field, DateOnly from, DateOnly to, int maxResults, CancellationToken ct = default) =>
+        SearchAsync(field, from, to, (int?)maxResults, ct);
+
+    private async Task<IReadOnlyList<StacItem>> SearchAsync(Field field, DateOnly from, DateOnly to, int? maxResults, CancellationToken ct)
     {
         Exception? last = null;
         foreach (var s in sources)
         {
             try
             {
-                var result = await s.SearchAsync(field, from, to, ct).ConfigureAwait(false);
+                var result = maxResults is { } max
+                    ? await s.SearchAsync(field, from, to, max, ct).ConfigureAwait(false)
+                    : await s.SearchAsync(field, from, to, ct).ConfigureAwait(false);
                 LastUsed = s.Name;
                 return result;
             }

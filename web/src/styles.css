@@ -41,3 +41,21 @@ td { padding: 5px 0; border-bottom: 1px solid var(--line); }
 .attribution { font-size: 12px; color: var(--muted); }
 .farmsat-overlay { image-rendering: pixelated; }
 @media (max-width: 760px) { .app { flex-direction: column; } .map { min-height: 55vh; } .panel { width: 100%; } }
+.trend { position: relative; margin: 8px 0 4px; }
+.trend svg { width: 100%; height: auto; display: block; overflow: visible; }
+.trend .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; }
+.trend .baseline { stroke: #b9c4ba; stroke-width: 1; }
+.trend .axis { font-size: 10px; fill: var(--muted); }
+.trend .band { fill: var(--green); opacity: .15; }
+.trend .line { fill: none; stroke: var(--green); stroke-width: 2; stroke-linejoin: round; }
+.trend .dot { fill: var(--green); stroke: #fbfcfa; stroke-width: 2; }
+.trend .dot.alert { fill: #c2410c; }
+.trend .crosshair { stroke: var(--muted); stroke-width: 1; }
+.trend .tip { position: absolute; top: 0; transform: translateX(-50%); background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; display: grid; gap: 2px; pointer-events: none; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+.trend details { font-size: 13px; margin-top: 6px; }
+.trend table th { text-align: start; font-weight: 600; color: var(--muted); }
+.alert-box { border: 1px solid #f0c9a8; background: #fff5ee; border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 14px; }
+.alert-box.info { border-color: var(--line); background: #f4f7f4; }
+.alert-box b { color: #9a3412; }
+.lang { position: absolute; inset-inline-end: 0; top: 0; font-size: 13px; padding: 4px 8px; }
+header { position: relative; }
