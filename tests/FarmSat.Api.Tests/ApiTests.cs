@@ -39,6 +39,14 @@ public class ApiTests : IClassFixture<ApiTests.DemoApi>
         foreach (var key in new[] { "trueColor", "ndvi", "savi" })
             Assert.StartsWith("data:image/png;base64,", json.GetProperty("images").GetProperty(key).GetString());
         Assert.Equal("Polygon", json.GetProperty("field").GetProperty("type").GetString());
+
+        // The plain verdict for land owners, and the coarse letter map for "tap a spot".
+        var plain = report.GetProperty("plain");
+        Assert.Contains(plain.GetProperty("light").GetString(), new[] { "green", "yellow", "red", "grey" });
+        Assert.NotEmpty(plain.GetProperty("doAr").EnumerateArray());
+        Assert.Contains("مهندس زراعي", plain.GetProperty("noteAr").GetString());
+        var cells = json.GetProperty("cells");
+        Assert.Equal(cells.GetProperty("width").GetInt32() * cells.GetProperty("height").GetInt32(), cells.GetProperty("cells").GetString()!.Length);
     }
 
     [Fact]

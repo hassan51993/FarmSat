@@ -80,3 +80,30 @@ table.fields .swatch { display: inline-block; width: 9px; height: 9px; border-ra
 .field-detail { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
 .field-detail h3 { margin: 0 0 4px; font-size: 14px; }
 .field-detail p, .field-detail ul { margin: 4px 0; font-size: 13px; }
+
+/* Simple view: big, plain, Arabic-first, for land owners who are not experts. */
+.simple button { font-size: 17px; padding: 12px 14px; }
+.simple button.link { font-size: 15px; padding: 0; }
+.simple input { font-size: 17px; padding: 10px 12px; }
+.view-toggle { margin: 8px 0 0; }
+.verdict { border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-top: 16px; background: #fff; }
+.verdict.green { border-color: #1a9850; }
+.verdict.yellow { border-color: #e0a800; }
+.verdict.red { border-color: #c62828; }
+.verdict-head { display: flex; align-items: center; gap: 12px; }
+.verdict-head h2 { margin: 0; font-size: 24px; }
+.light { width: 34px; height: 34px; border-radius: 50%; flex: none; box-shadow: 0 0 0 4px rgba(0,0,0,.06); }
+.verdict h3 { margin: 12px 0 4px; font-size: 16px; }
+.verdict ul { margin: 4px 0; padding-inline-start: 20px; font-size: 16px; line-height: 1.5; }
+.verdict .note { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+.since { margin: 8px 0 0; padding: 6px 10px; border-radius: 8px; background: #f4f7f4; font-size: 15px; }
+.since.better { background: #e7f4ea; }
+.since.worse { background: #fdecea; }
+.simple-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 4px; font-size: 14px; }
+.simple-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-inline-end: 6px; vertical-align: middle; }
+.my-fields { display: flex; flex-wrap: wrap; gap: 6px; }
+.my-fields .saved { display: inline-flex; align-items: center; gap: 6px; }
+.my-fields .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.save-row { display: flex; gap: 8px; align-items: end; margin-top: 12px; }
+.save-row label { flex: 1; }
+.leaflet-popup-content { font-size: 15px; line-height: 1.45; }

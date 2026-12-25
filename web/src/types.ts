@@ -24,11 +24,32 @@ export type Report = {
   legend: { value: number; color: string }[];
   moistureLegend?: { value: number; color: string }[];
   waterLegend?: { value: number; color: string }[];
+  /** The result in plain words for a land owner who is not an expert. */
+  plain?: Plain;
 };
+
+export type Light = 'green' | 'yellow' | 'red' | 'grey';
+
+export type Plain = {
+  light: Light;
+  titleAr: string;
+  titleEn: string;
+  doAr: string[];
+  doEn: string[];
+  spotAr?: string | null;
+  spotEn?: string | null;
+  imageAgeDays: number;
+  noteAr: string;
+  noteEn: string;
+};
+
+/** A coarse letter map of the field: b bare, w weak, m moderate, h healthy, . outside or cloud; rows from the north-west. */
+export type Cells = { width: number; height: number; cells: string };
 
 export type AnalyzeResponse = {
   report: Report;
   field: Geometry;
+  cells?: Cells;
   images: { trueColor: string; ndvi: string; savi: string; ndmi?: string | null; ndwi?: string | null };
 };
 

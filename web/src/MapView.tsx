@@ -19,11 +19,13 @@ type Props = {
   overlay: Overlay | null;
   drawing: boolean;
   onDrawn: (g: Geometry) => void;
+  /** Plain words about the spot that was tapped, or null to show nothing. */
+  explain?: (lat: number, lon: number) => string | null;
 };
 
 const EGYPT: L.LatLngExpression = [26.8, 30.8];
 
-export default function MapView({ field, many, onPick, circle, overlay, drawing, onDrawn }: Props) {
+export default function MapView({ field, many, onPick, circle, overlay, drawing, onDrawn, explain }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const fieldLayer = useRef<L.Layer | null>(null);
@@ -33,6 +35,10 @@ export default function MapView({ field, many, onPick, circle, overlay, drawing,
   const manyLayer = useRef<L.LayerGroup | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
+  const explainRef = useRef(explain);
+  explainRef.current = explain;
+  const drawingRef = useRef(drawing);
+  drawingRef.current = drawing;
 
   useEffect(() => {
     if (!host.current || map.current) return;
@@ -51,6 +57,15 @@ export default function MapView({ field, many, onPick, circle, overlay, drawing,
         onDrawnRef.current(geo);
       });
     }
+    m.on('click', (e: L.LeafletMouseEvent) => {
+      if (drawingRef.current) return;
+      const text = explainRef.current?.(e.latlng.lat, e.latlng.lng);
+      if (!text) return;
+      const el = document.createElement('div');
+      el.textContent = text;
+      el.setAttribute('data-testid', 'spot');
+      L.popup({ className: 'farmsat-spot' }).setLatLng(e.latlng).setContent(el).openOn(m);
+    });
     map.current = m;
     return () => {
       m.remove();

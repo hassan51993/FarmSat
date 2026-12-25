@@ -59,9 +59,13 @@ public static class HealthSummaryBuilder
         return new HealthSummary(status, headAr, headEn, detailsAr, detailsEn);
     }
 
-    /// <summary>The 3x3 part of the field whose mean NDVI is clearly below the field mean, if any.</summary>
-    private static (string Ar, string En)? WeakestRegion(float[] ndvi, OutputGrid grid)
+    private static (string Ar, string En)? WeakestRegion(float[] ndvi, OutputGrid grid) =>
+        WeakestCell(ndvi, grid.Width, grid.Height) is { } c ? Regions[c.Row, c.Col] : null;
+
+    /// <summary>The 3x3 part of the field (row 0 = north, col 0 = west) whose mean NDVI is clearly below the field mean, if any.</summary>
+    internal static (int Row, int Col)? WeakestCell(float[] ndvi, int width, int height)
     {
+        var grid = new { Width = width, Height = height };
         var sum = new double[3, 3];
         var count = new int[3, 3];
         double total = 0; int totalCount = 0;
@@ -85,6 +89,6 @@ public static class HealthSummaryBuilder
             if (lowest is null || m < lowest.Value.m) lowest = (r, c, m);
         }
         if (lowest is null || mean - lowest.Value.m < 0.08) return null;
-        return Regions[lowest.Value.r, lowest.Value.c];
+        return (lowest.Value.r, lowest.Value.c);
     }
 }

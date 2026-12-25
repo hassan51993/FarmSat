@@ -44,6 +44,7 @@ public static class ReportWriter
         waterShare = r.WaterShare,
         classes = r.Classes.Select(c => new { c.Key, c.LabelAr, c.LabelEn, share = Math.Round(c.Share, 3), c.Color }),
         summary = r.Summary,
+        plain = PlainVerdictBuilder.Build(r, DateOnly.FromDateTime(DateTime.UtcNow)),
         imageBounds = new { west = r.ImageBounds.MinLon, south = r.ImageBounds.MinLat, east = r.ImageBounds.MaxLon, north = r.ImageBounds.MaxLat },
         image = new { width = r.ImageWidth, height = r.ImageHeight },
         warnings = r.Warnings,

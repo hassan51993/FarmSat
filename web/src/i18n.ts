@@ -4,6 +4,28 @@ const en = {
   tagline: 'Crop health for your field from free satellite images',
   wip: 'Work in progress, not for production use.',
   step1: '1. Pick the field',
+  viewSimple: 'Simple view',
+  viewExpert: 'Expert view',
+  gps: 'I am at the field now',
+  gpsLoading: 'Finding where you are…',
+  gpsError: "Couldn't get your location. Allow location for this page, or type the coordinates.",
+  myFields: 'My fields',
+  saveField: 'Save this field',
+  saveName: 'Name of the field',
+  saveDone: 'Saved on this device only.',
+  removeField: 'Remove',
+  fieldNameDefault: (n: number) => `Field ${n}`,
+  whatToDo: 'What to do this week',
+  imageFrom: (d: string) => `Satellite image of ${d}`,
+  simpleLegend: ['green: good crop', 'yellow: middling', 'red and brown: weak or bare'],
+  tapHint: 'Tap any spot on the field to see what it is.',
+  trendSimple: 'How was it in the last 6 months?',
+  spot: { h: 'Good crop here.', m: 'Middling crop here.', w: 'Weak crop here: maybe thirst, little fertiliser or a pest. Worth a look.', b: 'Bare soil or sand here: nothing growing that the satellite can see.', none: "Can't tell here: cloud, or outside the field." } as Record<string, string>,
+  sinceSame: 'Same image as your last visit.',
+  sinceBetter: 'Better than your last visit',
+  sinceWorse: 'Worse than your last visit',
+  sinceEqual: 'About the same as your last visit',
+  sinceDetail: (date: string, before: string, now: string) => `Good crop was ${before} in the image of ${date}, now ${now}.`,
   coords: 'Coordinates',
   drawTab: 'Draw on the map',
   fieldsTab: 'Several fields',
@@ -107,6 +129,28 @@ const ar: Dict = {
   tagline: 'حالة الزرع في أرضك من صور القمر الصناعي المجانية',
   wip: en.wip,
   step1: '١. حدّد الأرض',
+  viewSimple: 'الوضع البسيط',
+  viewExpert: 'وضع الخبراء',
+  gps: 'أنا واقف في الأرض دلوقتي',
+  gpsLoading: 'بنحدّد مكانك…',
+  gpsError: 'مقدرناش نعرف مكانك. اسمح للصفحة تعرف المكان، أو اكتب الإحداثيات.',
+  myFields: 'أراضيّ',
+  saveField: 'احفظ الأرض دي',
+  saveName: 'اسم الأرض',
+  saveDone: 'اتحفظت على الجهاز ده بس.',
+  removeField: 'شيلها',
+  fieldNameDefault: (n: number) => `أرض ${n}`,
+  whatToDo: 'تعمل إيه الأسبوع ده',
+  imageFrom: (d: string) => `صورة القمر الصناعي يوم ${d}`,
+  simpleLegend: ['أخضر: زرع كويس', 'أصفر: متوسط', 'أحمر وبني: ضعيف أو فاضي'],
+  tapHint: 'دوس على أي حتة في الأرض تعرف حالها.',
+  trendSimple: 'كانت عاملة إزاي آخر ٦ شهور؟',
+  spot: { h: 'الزرع هنا كويس.', m: 'الزرع هنا متوسط.', w: 'الزرع هنا ضعيف: ممكن عطش أو سماد قليل أو آفة. يستاهل تبص عليه.', b: 'هنا رمل أو أرض مكشوفة: مفيش زرع باين من القمر.', none: 'مش واضح هنا: سحاب، أو برا الأرض.' } as Record<string, string>,
+  sinceSame: 'دي نفس الصورة اللي شفتها آخر مرة.',
+  sinceBetter: 'أحسن من آخر مرة',
+  sinceWorse: 'أسوأ من آخر مرة',
+  sinceEqual: 'زي آخر مرة تقريبًا',
+  sinceDetail: (date: string, before: string, now: string) => `الزرع الكويس كان ${before} في صورة يوم ${date}، ودلوقتي ${now}.`,
   coords: 'إحداثيات',
   drawTab: 'ارسم على الخريطة',
   fieldsTab: 'كذا أرض',
@@ -227,4 +271,27 @@ export function saveLang(lang: Lang) {
   }
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+}
+
+export type View = 'simple' | 'expert';
+
+/** ?view=simple|expert in the URL, then the saved choice, then the simple view. */
+export function initialView(): View {
+  const q = new URLSearchParams(window.location.search).get('view');
+  if (q === 'simple' || q === 'expert') return q;
+  try {
+    const saved = window.localStorage.getItem('farmsat.view');
+    if (saved === 'simple' || saved === 'expert') return saved;
+  } catch {
+    /* storage may be off */
+  }
+  return 'simple';
+}
+
+export function saveView(view: View) {
+  try {
+    window.localStorage.setItem('farmsat.view', view);
+  } catch {
+    /* storage may be off */
+  }
 }

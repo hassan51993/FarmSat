@@ -11,6 +11,8 @@ async function settle(page: Page, ms = 1500) {
   await page.waitForTimeout(ms);
 }
 
+test.beforeEach(async ({ page }) => page.addInitScript(() => localStorage.setItem('farmsat.view', 'expert')));
+
 test('README screenshots and GIF frames', async ({ page }) => {
   mkdirSync(FRAMES, { recursive: true });
   let frame = 0;

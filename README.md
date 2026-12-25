@@ -29,6 +29,11 @@ agronomists and developers.
 
 ## Features
 
+- **Simple view for land owners (the default).** No index names: a traffic light (looks fine, keep an eye on it,
+  needs action, can't tell yet), one or two things to do this week in plain words ("go and look at the south side"),
+  and an honest note that it is a hint from satellite images, not an agronomist's advice. Tap any spot on the field
+  to hear what it is, use the phone's location when standing in the field, save fields on the device, and see what
+  changed since the last visit. Big buttons, Arabic first. The expert view keeps every index, one click away.
 - **NDVI, SAVI and NDMI layers** on a Leaflet map, with a legend, an opacity slider and a true-colour layer.
   SAVI reads better on bright desert soil and sparse planting; NDMI (moisture) shows which parts of a field are
   dry, from the short-wave infrared band.

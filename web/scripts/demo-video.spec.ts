@@ -97,6 +97,8 @@ async function scrollPanel(page: Page, el: Locator) {
   await page.waitForTimeout(1200);
 }
 
+test.beforeEach(async ({ page }) => page.addInitScript(() => localStorage.setItem('farmsat.view', 'expert')));
+
 test('FarmSat full demo video', async ({ page }) => {
   t0 = Date.now();
   mkdirSync(OUT, { recursive: true });

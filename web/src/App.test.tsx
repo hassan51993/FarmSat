@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
 import type { AnalyzeResponse } from './types';
@@ -28,6 +28,8 @@ const response: AnalyzeResponse = {
 };
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
+// Most tests here are about the expert view; the simple view has its own tests at the end.
+beforeEach(() => localStorage.setItem('farmsat.view', 'expert'));
 
 const trendResponse = {
   trend: {
@@ -280,5 +282,98 @@ describe('map flow', () => {
     expect((screen.getByTestId('analyze') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByTestId('latlon'), { target: { value: 'not a point' } });
     expect((screen.getByTestId('analyze') as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('simple view for land owners', () => {
+  const plain = {
+    light: 'yellow', titleAr: 'محتاج متابعة', titleEn: 'Keep an eye on it',
+    doAr: ['انزل بص على الناحية القبلي من الأرض: الزرع هناك أضعف من الباقي.'], doEn: ['Go and look at the south side of the field: the crop there is weaker than the rest.'],
+    spotAr: 'الناحية القبلي', spotEn: 'south side', imageAgeDays: 4,
+    noteAr: 'ده تلميح من صور القمر الصناعي، مش رأي مهندس زراعي.', noteEn: 'This is a hint from satellite images, not an agronomist\'s advice.',
+  };
+  const simpleResponse = { ...response, report: { ...response.report, plain }, cells: { width: 2, height: 2, cells: 'hw.b' } };
+  beforeEach(() => localStorage.setItem('farmsat.view', 'simple'));
+
+  it('is the default, shows a traffic light and what to do, and hides the index names', async () => {
+    localStorage.removeItem('farmsat.view');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(simpleResponse), { status: 200 }));
+    render(<App />);
+    expect(screen.queryByTestId('tab-fields')).toBeNull();
+    expect(screen.queryByTestId('demo')).toBeNull();
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('verdict')).toBeTruthy());
+    expect(screen.getByTestId('verdict').getAttribute('data-light')).toBe('yellow');
+    expect(screen.getByTestId('verdict-title').textContent).toBe('Keep an eye on it');
+    expect(screen.getByTestId('todo').textContent).toContain('south side');
+    expect(screen.queryByTestId('layer-ndvi')).toBeNull();
+    expect(screen.queryByTestId('radar')).toBeNull();
+    expect(screen.getByTestId('result').textContent).not.toContain('NDVI');
+    await waitFor(() => expect(document.querySelector('img.farmsat-overlay')).not.toBeNull());
+  });
+
+  it('switches to the expert view and back', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(simpleResponse), { status: 200 }));
+    render(<App />);
+    fireEvent.click(screen.getByTestId('view'));
+    expect(screen.getByTestId('tab-fields')).toBeTruthy();
+    expect(localStorage.getItem('farmsat.view')).toBe('expert');
+    fireEvent.click(screen.getByTestId('view'));
+    expect(screen.queryByTestId('tab-fields')).toBeNull();
+  });
+
+  it('speaks plain Arabic in the verdict', async () => {
+    localStorage.setItem('farmsat.lang', 'ar');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(simpleResponse), { status: 200 }));
+    render(<App />);
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('verdict-title').textContent).toBe('محتاج متابعة'));
+    expect(screen.getByTestId('todo').textContent).toContain('الناحية القبلي');
+    expect(screen.getByTestId('verdict').textContent).toContain('مش رأي مهندس زراعي');
+  });
+
+  it('saves a field on the device, and says what changed on the next visit', async () => {
+    const later = { ...simpleResponse, report: { ...simpleResponse.report,
+      scene: { ...response.report.scene, datetime: '2026-12-26T08:51:53Z' },
+      plain: { ...plain, light: 'green', titleEn: 'The field looks fine' },
+      classes: [{ key: 'healthy', labelAr: '', labelEn: 'Healthy', share: 0.97, color: '#1a9850' }] } };
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(simpleResponse), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(later), { status: 200 }));
+    render(<App />);
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('save-field')).toBeTruthy());
+    fireEvent.change(screen.getByTestId('save-name'), { target: { value: 'North pivot' } });
+    fireEvent.click(screen.getByTestId('save-field'));
+    expect(screen.getByTestId('save-msg').textContent).toContain('this device');
+    const stored = JSON.parse(localStorage.getItem('farmsat.fields')!);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ name: 'North pivot', req: { lat: 30.4071, lon: 30.3908, radiusMeters: 280 }, last: { light: 'yellow', imageDate: '2026-12-21' } });
+
+    fireEvent.click(screen.getByText('North pivot'));
+    await waitFor(() => expect(screen.getByTestId('since')).toBeTruthy());
+    expect(screen.getByTestId('since').textContent).toContain('Better than your last visit');
+    expect(screen.getByTestId('since').textContent).toContain('90%');
+    expect(screen.getByTestId('since').textContent).toContain('97%');
+    expect(JSON.parse(localStorage.getItem('farmsat.fields')!)[0].last.light).toBe('green');
+  });
+
+  it('fills the coordinates from the phone location', async () => {
+    const getCurrentPosition = vi.fn((ok: PositionCallback) => ok({ coords: { latitude: 30.123456, longitude: 31.654321 } } as GeolocationPosition));
+    Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
+    render(<App />);
+    fireEvent.click(screen.getByTestId('gps'));
+    expect((screen.getByTestId('latlon') as HTMLInputElement).value).toBe('30.12346, 31.65432');
+  });
+
+  it('says so when the location is not allowed', async () => {
+    const getCurrentPosition = vi.fn((_ok: PositionCallback, err: PositionErrorCallback) => err({ code: 1 } as GeolocationPositionError));
+    Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
+    render(<App />);
+    fireEvent.click(screen.getByTestId('gps'));
+    expect(screen.getByTestId('gps-error').textContent).toContain('location');
   });
 });

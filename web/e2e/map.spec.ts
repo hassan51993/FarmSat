@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
 
+// These tests walk the expert view; the simple view for land owners has its own test at the end.
+test.beforeEach(async ({ page }, info) => {
+  if (!info.title.startsWith('simple view')) await page.addInitScript(() => localStorage.setItem('farmsat.view', 'expert'));
+});
+
 test('coordinates in, health overlay on the map', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('wip')).toContainText('Work in progress');
@@ -87,4 +92,27 @@ test('several fields from a file, ranked, with one PDF for all', async ({ page }
   const download = page.waitForEvent('download');
   await page.getByTestId('fields-pdf').click();
   expect((await download).suggestedFilename()).toBe('farmsat-fields-en.pdf');
+});
+
+test('simple view: a traffic light, what to do, and a tap on the field explains the spot', async ({ page }) => {
+  await page.goto('/?lang=en');
+  await expect(page.getByTestId('tab-fields')).toHaveCount(0);
+  await page.getByTestId('sample').click();
+  await page.getByTestId('analyze').click();
+  await expect(page.getByTestId('verdict')).toBeVisible();
+  await expect(page.getByTestId('verdict')).toHaveAttribute('data-light', /green|yellow|red|grey/);
+  await expect(page.getByTestId('todo')).not.toBeEmpty();
+  await expect(page.locator('img.farmsat-overlay')).toBeVisible();
+
+  const box = (await page.locator('img.farmsat-overlay').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByTestId('spot')).toHaveText(/crop|soil|tell/);
+
+  await page.getByTestId('save-name').fill('Test pivot');
+  await page.getByTestId('save-field').click();
+  await expect(page.getByTestId('my-fields')).toContainText('Test pivot');
+  await page.reload();
+  await expect(page.getByTestId('my-fields')).toContainText('Test pivot');
+  await page.getByText('Test pivot').click();
+  await expect(page.getByTestId('since')).toBeVisible();
 });

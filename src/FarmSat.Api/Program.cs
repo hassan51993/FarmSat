@@ -38,6 +38,7 @@ app.MapPost("/api/analyze", async (AnalyzeRequest req, HttpClient http, Cancella
         {
             report = ReportWriter.ToJsonModel(r),
             field = field.ToGeoJsonGeometry(),
+            cells = PlainVerdictBuilder.Cells(r),
             images = new
             {
                 trueColor = "data:image/png;base64," + Convert.ToBase64String(r.TrueColorPng),

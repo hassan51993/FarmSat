@@ -5,9 +5,11 @@ import RadarPanel from './RadarPanel';
 import Legend from './Legend';
 import TrendChart, { type Metric } from './TrendChart';
 import CompareView from './CompareView';
+import SimpleResult, { type SinceLast } from './SimpleResult';
+import { fieldOf, loadFields, newId, sameField, storeFields, type SavedField } from './savedFields';
 import { analyze, compare as fetchCompare, downloadReport, trend as fetchTrend } from './api';
-import { num, parseLatLon, pct } from './format';
-import { dictionaries, initialLang, saveLang, type Lang } from './i18n';
+import { cellAt, num, parseLatLon, pct, sinceLast } from './format';
+import { dictionaries, initialLang, initialView, saveLang, saveView, type Lang, type View } from './i18n';
 import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, Geometry, LayerKey, RadarResponse, Trend } from './types';
 
 const SAMPLE = { latlon: '30.4071, 30.3908', radius: '280' };
@@ -16,6 +18,15 @@ export default function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
   const t = dictionaries[lang];
   useEffect(() => saveLang(lang), [lang]);
+  const [view, setView] = useState<View>(initialView);
+  useEffect(() => saveView(view), [view]);
+  const simple = view === 'simple';
+  const [saved, setSaved] = useState<SavedField[]>(loadFields);
+  const [saveName, setSaveName] = useState('');
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [since, setSince] = useState<SinceLast>(null);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
   const LAYERS: { key: LayerKey; label: string }[] = [
     { key: 'ndvi', label: 'NDVI' },
     { key: 'savi', label: 'SAVI' },
@@ -84,8 +95,10 @@ export default function App() {
       : { lat: circle!.lat, lon: circle!.lon, radiusMeters: circle!.radius, ...common };
   }
 
-  async function run() {
+  async function run(override?: AnalyzeRequest) {
     setError(null);
+    setSince(null);
+    setSaveMsg(null);
     setLoading(true);
     setTrend(null);
     setTrendError(null);
@@ -93,8 +106,10 @@ export default function App() {
     setCmpError(null);
     setRadarData(null);
     try {
-      const res = await analyze(fieldRequest({ days: Number(days) || 45, maxCloud: (Number(maxCloud) || 20) / 100 }));
+      const req = override ?? fieldRequest({ days: Number(days) || 45, maxCloud: (Number(maxCloud) || 20) / 100 });
+      const res = await analyze(req);
       setResult(res);
+      remember(req, res);
       // Start the comparison at the image just found and about three months before it.
       const shot = new Date(res.report.scene.datetime.slice(0, 10) + 'T00:00:00Z');
       setAfterDate(shot.toISOString().slice(0, 10));
@@ -105,6 +120,82 @@ export default function App() {
     } finally {
       setLoading(false);
     }
+  }
+
+  /** If this field is saved, say what changed since the last visit, and keep this visit as the new last one. */
+  function remember(req: AnalyzeRequest, res: AnalyzeResponse) {
+    const plain = res.report.plain;
+    if (!plain) return;
+    const f = fieldOf(req);
+    const list = loadFields();
+    const i = list.findIndex((s) => sameField(s.req, f));
+    if (i < 0) return;
+    const healthy = res.report.classes.find((c) => c.key === 'healthy')?.share ?? 0;
+    const now = { imageDate: res.report.scene.datetime.slice(0, 10), light: plain.light, healthy, checked: new Date().toISOString().slice(0, 10) };
+    const last = list[i].last;
+    if (last) setSince({ kind: sinceLast(last, now), date: last.imageDate, before: last.healthy, now: healthy });
+    list[i] = { ...list[i], last: now };
+    storeFields(list);
+    setSaved(list);
+  }
+
+  function saveThisField() {
+    if (!result?.report.plain) return;
+    const f = fieldOf(fieldRequest({}));
+    const list = loadFields().filter((s) => !sameField(s.req, f));
+    const healthy = result.report.classes.find((c) => c.key === 'healthy')?.share ?? 0;
+    list.push({
+      id: newId(),
+      name: saveName.trim() || t.fieldNameDefault(list.length + 1),
+      req: f,
+      last: { imageDate: result.report.scene.datetime.slice(0, 10), light: result.report.plain.light, healthy, checked: new Date().toISOString().slice(0, 10) },
+    });
+    storeFields(list);
+    setSaved(list);
+    setSaveName('');
+    setSaveMsg(t.saveDone);
+  }
+
+  function openSaved(f: SavedField) {
+    reset();
+    if ('geometry' in f.req) {
+      setMode('draw');
+      setDrawn(f.req.geometry);
+    } else {
+      setMode('coords');
+      setLatlon(`${f.req.lat}, ${f.req.lon}`);
+      setRadius(String(f.req.radiusMeters));
+    }
+    void run({ ...f.req, days: Number(days) || 45, maxCloud: (Number(maxCloud) || 20) / 100, name: f.name } as AnalyzeRequest);
+  }
+
+  function removeSaved(id: string) {
+    const list = loadFields().filter((s) => s.id !== id);
+    storeFields(list);
+    setSaved(list);
+  }
+
+  function locateMe() {
+    setGpsError(null);
+    if (!navigator.geolocation) { setGpsError(t.gpsError); return; }
+    setGpsLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        setGpsLoading(false);
+        setMode('coords');
+        setLatlon(`${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)}`);
+        reset();
+      },
+      () => { setGpsLoading(false); setGpsError(t.gpsError); },
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  }
+
+  function explain(lat: number, lon: number): string | null {
+    if (!result?.cells || mode === 'fields') return null;
+    const c = cellAt(result.cells, result.report.imageBounds, lat, lon);
+    if (c === null) return null;
+    return t.spot[c === '.' ? 'none' : c] ?? null;
   }
 
   async function runTrend() {
@@ -169,14 +260,36 @@ export default function App() {
           setDrawing(false);
           reset();
         }}
+        explain={explain}
       />
-      <aside className="panel">
+      <aside className={`panel ${view}`}>
         <header>
           <h1>FarmSat</h1>
           <button className="lang" data-testid="lang" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{t.language}</button>
           <p className="tagline">{t.tagline}</p>
           <p className="wip" data-testid="wip" dir="ltr">{t.wip}</p>
+          <p className="view-toggle">
+            <button className="link" data-testid="view" onClick={() => { setView(simple ? 'expert' : 'simple'); if (!simple) setMode((m) => (m === 'fields' ? 'coords' : m)); }}>
+              {simple ? t.viewExpert : t.viewSimple}
+            </button>
+          </p>
         </header>
+
+        {saved.length > 0 && (
+          <section data-testid="my-fields">
+            <h2>{t.myFields}</h2>
+            <div className="my-fields">
+              {saved.map((f) => (
+                <span className="saved" key={f.id}>
+                  <button data-testid={`saved-${f.id}`} onClick={() => openSaved(f)} disabled={loading}>
+                    {f.last && <span className="dot" style={{ background: { green: '#1a9850', yellow: '#e0a800', red: '#c62828', grey: '#8a948b' }[f.last.light] }} />} {f.name}
+                  </button>
+                  <button className="link" onClick={() => removeSaved(f.id)} aria-label={`${t.removeField} ${f.name}`}>{t.removeField}</button>
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section>
           <h2>{t.step1}</h2>
@@ -187,9 +300,9 @@ export default function App() {
             <button className={mode === 'draw' ? 'on' : ''} onClick={() => { setMode('draw'); reset(); }}>
               {t.drawTab}
             </button>
-            <button data-testid="tab-fields" className={mode === 'fields' ? 'on' : ''} onClick={() => { setMode('fields'); setDrawing(false); reset(); }}>
+            {!simple && <button data-testid="tab-fields" className={mode === 'fields' ? 'on' : ''} onClick={() => { setMode('fields'); setDrawing(false); reset(); }}>
               {t.fieldsTab}
-            </button>
+            </button>}
           </div>
           {mode === 'fields' ? null : mode === 'coords' ? (
             <div className="form">
@@ -206,6 +319,8 @@ export default function App() {
               <button className="link" data-testid="sample" onClick={() => { setLatlon(SAMPLE.latlon); setRadius(SAMPLE.radius); reset(); }}>
                 {t.sample}
               </button>
+              <button data-testid="gps" onClick={locateMe} disabled={gpsLoading}>{gpsLoading ? t.gpsLoading : t.gps}</button>
+              {gpsError && <p className="error" data-testid="gps-error">{gpsError}</p>}
               {latlon && !point && <p className="error">{t.latlonHelp}</p>}
             </div>
           ) : (
@@ -218,7 +333,7 @@ export default function App() {
           )}
         </section>
 
-        <section>
+        {!simple && <section>
           <h2>{t.step2}</h2>
           <div className="row">
             <label>
@@ -234,19 +349,58 @@ export default function App() {
             <input type="checkbox" data-testid="demo" checked={demo} onChange={(e) => setDemo(e.target.checked)} />
             {t.demo}
           </label>
-        </section>
+        </section>}
 
         {mode === 'fields' && (
           <FieldsPanel t={t} lang={lang} demo={demo} days={Number(days) || 45} maxCloud={(Number(maxCloud) || 20) / 100}
             opacity={opacity} onMap={(m, pick) => { setMany(m); setManyPick(pick); }} />
         )}
 
-        {mode !== 'fields' && <button className="primary" data-testid="analyze" disabled={!ready || loading} onClick={run}>
+        {mode !== 'fields' && <button className="primary" data-testid="analyze" disabled={!ready || loading} onClick={() => run()}>
           {loading ? t.analyzing : t.analyze}
         </button>}
         {error && <p className="error" data-testid="error">{error}</p>}
 
-        {r && mode !== 'fields' && (
+        {r && mode !== 'fields' && simple && (
+          <section className="result" data-testid="result">
+            {r.plain && <SimpleResult plain={r.plain} imageDate={r.scene.datetime.slice(0, 10)} since={since} t={t} lang={lang} />}
+            <div className="save-row">
+              <label>
+                {t.saveName}
+                <input data-testid="save-name" value={saveName} placeholder={t.fieldNameDefault(saved.length + 1)} onChange={(e) => setSaveName(e.target.value)} />
+              </label>
+              <button data-testid="save-field" onClick={saveThisField}>{t.saveField}</button>
+            </div>
+            {saveMsg && <p className="hint" data-testid="save-msg">{saveMsg}</p>}
+            <button className="primary" data-testid="pdf" onClick={runPdf} disabled={pdfLoading}>{pdfLoading ? t.pdfLoading : t.pdf}</button>
+            {pdfError && <p className="error" data-testid="pdf-error">{pdfError}</p>}
+            {!trend && (
+              <button className="primary" data-testid="trend" onClick={runTrend} disabled={trendLoading}>
+                {trendLoading ? t.trendLoading : t.trendSimple}
+              </button>
+            )}
+            {trendError && <p className="error" data-testid="trend-error">{trendError}</p>}
+            {trend && (
+              <div data-testid="trend-result">
+                <h2>{t.trendSimple}</h2>
+                {trend.alerts.map((a) => (
+                  <p key={a.kind} className={`alert-box ${a.severity}`} data-testid={`alert-${a.kind}`}>
+                    {a.severity !== 'info' && <b>! </b>}
+                    {lang === 'ar' ? a.messageAr : a.messageEn}
+                  </p>
+                ))}
+                {trend.alerts.length === 0 && trend.points.length > 0 && <p className="hint">{t.noAlerts}</p>}
+                {trend.points.length > 0 && (
+                  <TrendChart points={trend.points} alerts={trend.alerts} metric="ndvi"
+                    labels={{ median: t.trendMedian, band: t.trendBand, low: t.trendLow, date: t.date, table: t.trendTable,
+                      moisture: t.trendMoisture, classes: t.classesY, wetness: t.wetness, water: t.trendWater, waterBands: t.waterBands }} />
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {r && mode !== 'fields' && !simple && (
           <section className="result" data-testid="result">
             <h2 data-testid="summary">{lang === 'ar' ? r.summary.headlineAr : r.summary.headlineEn}</h2>
             <ul>{(lang === 'ar' ? r.summary.detailsAr : r.summary.detailsEn).map((d) => <li key={d}>{d}</li>)}</ul>
