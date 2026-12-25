@@ -1,3 +1,4 @@
+using FarmSat.Core.Crops;
 using System.Text.Json;
 using FarmSat.Core;
 using FarmSat.Core.Analysis;
@@ -32,6 +33,7 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok", version = "0.1.0
 app.MapPost("/api/analyze", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
 {
     if (FieldFrom(req, out var field) is { } bad) return bad;
+    if (CropFrom(req, out var crop) is { } badCrop) return badCrop;
 
     // The server's source is the default; a request may only switch to the offline demo.
     string source = req.Source == "demo" ? "demo" : defaultSource;
@@ -46,7 +48,7 @@ app.MapPost("/api/analyze", async (AnalyzeRequest req, HttpClient http, Cancella
         var r = await analyzer.AnalyzeAsync(field, options, ct);
         return Results.Ok(new
         {
-            report = ReportWriter.ToJsonModel(r),
+            report = ReportWriter.ToJsonModel(r, crop),
             field = field.ToGeoJsonGeometry(),
             cells = PlainVerdictBuilder.Cells(r),
             images = new
@@ -73,6 +75,7 @@ app.MapPost("/api/analyze", async (AnalyzeRequest req, HttpClient http, Cancella
 app.MapPost("/api/trend", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
 {
     if (FieldFrom(req, out var field) is { } bad) return bad;
+    if (CropFrom(req, out var crop) is { } badCrop) return badCrop;
     string source = req.Source == "demo" ? "demo" : defaultSource;
     var analyzer = FarmSatServices.CreateAnalyzer(source, http);
     var options = new TrendOptions
@@ -83,7 +86,7 @@ app.MapPost("/api/trend", async (AnalyzeRequest req, HttpClient http, Cancellati
     try
     {
         var t = await analyzer.TrendAsync(field, options, ct);
-        return Results.Ok(new { trend = ReportWriter.ToJsonModel(t) });
+        return Results.Ok(new { trend = ReportWriter.ToJsonModel(t, crop) });
     }
     catch (NoImageFoundException e)
     {
@@ -94,6 +97,13 @@ app.MapPost("/api/trend", async (AnalyzeRequest req, HttpClient http, Cancellati
         return Results.Problem(title: "Image source unreachable", detail: e.Message, statusCode: 502);
     }
 });
+
+// The crops FarmSat knows, for the crop picker: names, whether a planting date is needed, and where the numbers come from.
+app.MapGet("/api/crops", () => Results.Ok(new
+{
+    crops = CropCatalog.All.Select(c => new { c.Key, c.NameAr, c.NameEn, c.Perennial, seasonDays = c.Perennial ? (int?)null : c.SeasonDays, c.Source }),
+    note = new { ar = CropAssessor.NoteAr, en = CropAssessor.NoteEn },
+}));
 
 // Find a town or village by name, to move the map there before drawing the field.
 app.MapGet("/api/places", async (string? q, string? lang, HttpClient http, CancellationToken ct) =>
@@ -115,10 +125,11 @@ app.MapGet("/api/places", async (string? q, string? lang, HttpClient http, Cance
 app.MapPost("/api/weather", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
 {
     if (FieldFrom(req, out var field) is { } bad) return bad;
+    if (CropFrom(req, out var crop) is { } badCrop) return badCrop;
     string source = req.Source == "demo" || defaultSource == "demo" ? "demo" : "open-meteo";
     try
     {
-        var w = await FarmSatServices.CreateWeather(source, http).GetAsync(field.Center.Lat, field.Center.Lon, DateOnly.FromDateTime(DateTime.UtcNow), ct);
+        var w = await FarmSatServices.CreateWeather(source, http).GetAsync(field.Center.Lat, field.Center.Lon, DateOnly.FromDateTime(DateTime.UtcNow), ct, crop);
         return Results.Ok(w);
     }
     catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException)
@@ -256,6 +267,7 @@ app.MapPost("/api/fields/report", async (FieldsRequest req, HttpClient http, Can
 app.MapPost("/api/report", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
 {
     if (FieldFrom(req, out var field) is { } bad) return bad;
+    if (CropFrom(req, out var crop) is { } badCrop) return badCrop;
     string source = req.Source == "demo" ? "demo" : defaultSource;
     var analyzer = FarmSatServices.CreateAnalyzer(source, http);
     try
@@ -268,7 +280,7 @@ app.MapPost("/api/report", async (AnalyzeRequest req, HttpClient http, Cancellat
         int trendDays = Math.Clamp(req.TrendDays ?? 180, 0, 400);
         TrendResult? trend = trendDays >= 30 ? await analyzer.TrendAsync(field, new TrendOptions { Days = trendDays }, ct) : null;
         string lang = req.Lang == "en" ? "en" : "ar";
-        return Results.File(PdfReport.Render(r, trend, lang), "application/pdf", $"farmsat-report-{lang}.pdf");
+        return Results.File(PdfReport.Render(r, trend, lang, crop), "application/pdf", $"farmsat-report-{lang}.pdf");
     }
     catch (NoImageFoundException e)
     {
@@ -284,6 +296,7 @@ app.MapPost("/api/report", async (AnalyzeRequest req, HttpClient http, Cancellat
 app.MapPost("/api/export", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
 {
     if (FieldFrom(req, out var field) is { } bad) return bad;
+    if (CropFrom(req, out var crop) is { } badCrop) return badCrop;
     string source = req.Source == "demo" ? "demo" : defaultSource;
     try
     {
@@ -292,7 +305,7 @@ app.MapPost("/api/export", async (AnalyzeRequest req, HttpClient http, Cancellat
             Days = Math.Clamp(req.Days ?? 45, 5, 365),
             MaxFieldCloud = Math.Clamp(req.MaxCloud ?? 0.2, 0, 1),
         }, ct);
-        return Results.File(ReportWriter.ExportZip(r, field), "application/zip", $"farmsat-{r.Scene.Datetime:yyyy-MM-dd}.zip");
+        return Results.File(ReportWriter.ExportZip(r, field, crop), "application/zip", $"farmsat-{r.Scene.Datetime:yyyy-MM-dd}.zip");
     }
     catch (NoImageFoundException e)
     {
@@ -338,6 +351,17 @@ static IResult? FieldsFrom(FieldsRequest req, out IReadOnlyList<Field> fields)
     return null;
 }
 
+static IResult? CropFrom(AnalyzeRequest req, out CropPlan? crop)
+{
+    try { crop = CropCatalog.Plan(req.Crop, req.Planted, DateOnly.FromDateTime(DateTime.UtcNow)); }
+    catch (ArgumentException e)
+    {
+        crop = null;
+        return Results.BadRequest(new { error = "crop", message = e.Message });
+    }
+    return null;
+}
+
 static IResult? FieldFrom(AnalyzeRequest req, out Field field)
 {
     try { field = req.ToField(); }
@@ -353,7 +377,7 @@ static IResult? FieldFrom(AnalyzeRequest req, out Field field)
 public sealed record FieldsRequest(JsonElement? GeoJson, string? Kml, int? Days, double? MaxCloud, string? Source, string? Lang = null);
 
 public sealed record AnalyzeRequest(JsonElement? Geometry, double? Lat, double? Lon, double? RadiusMeters, int? Days, double? MaxCloud, string? Source, string? Name,
-    string? Lang = null, int? TrendDays = null, string? Before = null, string? After = null)
+    string? Lang = null, int? TrendDays = null, string? Before = null, string? After = null, string? Crop = null, string? Planted = null)
 {
     public Field ToField()
     {

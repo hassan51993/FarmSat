@@ -143,3 +143,17 @@ test('find a town by name and the map moves there', async ({ page }) => {
   await page.getByText('Sadat City, Monufia, Egypt').click();
   await expect(page.getByTestId('place-hint')).toBeVisible();
 });
+
+test('simple view with a crop: the verdict and the weather go by the crop and its age', async ({ page }) => {
+  await page.goto('/?lang=ar');
+  await page.getByTestId('sample').click();
+  await page.getByTestId('crop').selectOption('wheat');
+  await expect(page.getByTestId('analyze')).toBeDisabled();
+  const planted = new Date(Date.now() - 100 * 86_400_000).toISOString().slice(0, 10);
+  await page.getByTestId('planted').fill(planted);
+  await page.getByTestId('analyze').click();
+  await expect(page.getByTestId('todo')).toContainText('القمح');
+  await expect(page.getByTestId('weather-lines')).toContainText('القمح');
+  await page.getByTestId('trend').click();
+  await expect(page.getByTestId('trend-expected')).toBeVisible({ timeout: 60_000 });
+});

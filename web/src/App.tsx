@@ -11,6 +11,8 @@ import { analyze, compare as fetchCompare, downloadExport, downloadReport, trend
 import WeatherCard from './WeatherCard';
 import ZonesCard from './ZonesCard';
 import PlaceSearch from './PlaceSearch';
+import CropCard from './CropCard';
+import { CROPS, cropOf, isPerennial } from './crops';
 import { cellAt, num, parseLatLon, pct, sinceLast } from './format';
 import { dictionaries, initialLang, initialView, saveLang, saveView, type Lang, type View } from './i18n';
 import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, Geometry, LayerKey, RadarResponse, Trend, WeatherResponse } from './types';
@@ -79,6 +81,8 @@ export default function App() {
   const [cmpLoading, setCmpLoading] = useState(false);
   const [cmpError, setCmpError] = useState<string | null>(null);
   const [radarData, setRadarData] = useState<RadarResponse | null>(null);
+  const [crop, setCrop] = useState('');
+  const [planted, setPlanted] = useState('');
 
   const point = parseLatLon(latlon);
   const radiusM = Number(radius);
@@ -87,7 +91,8 @@ export default function App() {
     [mode, point?.[0], point?.[1], radiusM],
   );
   const field = result?.field ?? (mode === 'draw' ? drawn : null);
-  const ready = mode === 'draw' ? !!drawn : !!circle;
+  const needDate = !!crop && !isPerennial(crop) && !planted;
+  const ready = (mode === 'draw' ? !!drawn : !!circle) && !needDate;
 
   const has = (k: LayerKey) => (k === 'ndmi' ? !!result?.images.ndmi : k === 'ndwi' ? !!result?.images.ndwi : k === 'change' ? !!cmp : k === 'radar' ? !!radarData?.image : k === 'zones' ? !!result?.images.zones : true);
   const layers = LAYERS.filter((l) => has(l.key));
@@ -104,7 +109,7 @@ export default function App() {
     : null;
 
   function fieldRequest(extra: { days?: number; maxCloud?: number }): AnalyzeRequest {
-    const common = { ...extra, source: demo ? 'demo' : undefined };
+    const common = { ...extra, source: demo ? 'demo' : undefined, ...cropOf(crop, planted) };
     return mode === 'draw' && drawn
       ? { geometry: drawn, ...common }
       : { lat: circle!.lat, lon: circle!.lon, radiusMeters: circle!.radius, ...common };
@@ -167,6 +172,7 @@ export default function App() {
       id: newId(),
       name: saveName.trim() || t.fieldNameDefault(list.length + 1),
       req: f,
+      ...cropOf(crop, planted),
       last: { imageDate: result.report.scene.datetime.slice(0, 10), light: result.report.plain.light, healthy, checked: new Date().toISOString().slice(0, 10) },
     });
     storeFields(list);
@@ -177,6 +183,8 @@ export default function App() {
 
   function openSaved(f: SavedField) {
     reset();
+    setCrop(f.crop ?? '');
+    setPlanted(f.planted ?? '');
     if ('geometry' in f.req) {
       setMode('draw');
       setDrawn(f.req.geometry);
@@ -185,7 +193,7 @@ export default function App() {
       setLatlon(`${f.req.lat}, ${f.req.lon}`);
       setRadius(String(f.req.radiusMeters));
     }
-    void run({ ...f.req, days: Number(days) || 45, maxCloud: (Number(maxCloud) || 20) / 100, name: f.name } as AnalyzeRequest);
+    void run({ ...f.req, days: Number(days) || 45, maxCloud: (Number(maxCloud) || 20) / 100, name: f.name, ...cropOf(f.crop ?? '', f.planted ?? '') } as AnalyzeRequest);
   }
 
   function removeSaved(id: string) {
@@ -367,6 +375,25 @@ export default function App() {
               {drawn && <p className="hint">{t.drawnReady}</p>}
             </div>
           )}
+          {mode !== 'fields' && (
+            <div className="crop-pick">
+              <label>
+                {t.cropLabel}
+                <select data-testid="crop" value={crop} onChange={(e) => { setCrop(e.target.value); reset(); }}>
+                  <option value="">{t.cropNone}</option>
+                  {CROPS.map((c) => <option key={c.key} value={c.key}>{lang === 'ar' ? c.ar : c.en}</option>)}
+                </select>
+              </label>
+              {crop && !isPerennial(crop) && (
+                <label>
+                  {t.plantedLabel}
+                  <input type="date" dir="ltr" data-testid="planted" value={planted} max={new Date().toISOString().slice(0, 10)}
+                    onChange={(e) => { setPlanted(e.target.value); reset(); }} />
+                </label>
+              )}
+              {needDate && <p className="hint" data-testid="planted-needed">{t.plantedNeeded}</p>}
+            </div>
+          )}
         </section>
 
         {!simple && <section>
@@ -437,7 +464,7 @@ export default function App() {
                 ))}
                 {trend.alerts.length === 0 && trend.points.length > 0 && <p className="hint">{t.noAlerts}</p>}
                 {trend.points.length > 0 && (
-                  <TrendChart points={trend.points} alerts={trend.alerts} metric="ndvi"
+                  <TrendChart points={trend.points} alerts={trend.alerts} metric="ndvi" expected={trend.expected} expectedLabel={r.crop ? `${t.cropExpected}: ${lang === 'ar' ? r.crop.nameAr : r.crop.nameEn}` : undefined}
                     labels={{ median: t.trendMedian, band: t.trendBand, low: t.trendLow, date: t.date, table: t.trendTable,
                       moisture: t.trendMoisture, classes: t.classesY, wetness: t.wetness, water: t.trendWater, waterBands: t.waterBands }} />
                 )}
@@ -450,6 +477,7 @@ export default function App() {
           <section className="result" data-testid="result">
             <h2 data-testid="summary">{lang === 'ar' ? r.summary.headlineAr : r.summary.headlineEn}</h2>
             <ul>{(lang === 'ar' ? r.summary.detailsAr : r.summary.detailsEn).map((d) => <li key={d}>{d}</li>)}</ul>
+            {r.crop && <CropCard data={r.crop} t={t} lang={lang} />}
 
             <div className="tabs">
               {layers.map((l) => (
@@ -536,7 +564,8 @@ export default function App() {
                           <button data-testid="metric-water" className={metric === 'water' ? 'on' : ''} onClick={() => setMetric('water')}>{t.metricWater}</button>}
                       </div>
                     )}
-                    <TrendChart points={trend.points} alerts={trend.alerts} metric={metric}
+                    <TrendChart points={trend.points} alerts={trend.alerts} metric={metric} expected={trend.expected}
+                      expectedLabel={r.crop ? `${t.cropExpected}: ${lang === 'ar' ? r.crop.nameAr : r.crop.nameEn}` : undefined}
                       labels={{ median: t.trendMedian, band: t.trendBand, low: t.trendLow, date: t.date, table: t.trendTable,
                         moisture: t.trendMoisture, classes: t.classesY, wetness: t.wetness, water: t.trendWater, waterBands: t.waterBands }} />
                   </>

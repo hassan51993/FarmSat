@@ -34,6 +34,13 @@ agronomists and developers.
   and an honest note that it is a hint from satellite images, not an agronomist's advice. Tap any spot on the field
   to hear what it is, use the phone's location when standing in the field, save fields on the device, and see what
   changed since the last visit. Big buttons, Arabic first. The expert view keeps every index, one click away.
+- **Tell it what grows there.** Pick the crop (wheat, maize, berseem, potato, tomato, citrus, olive, date palm) and,
+  for field crops, the planting date; it is saved with the field. The verdict then compares the field with what is
+  normal for that crop at its age (young wheat with little green is fine; a citrus grove with little green is not),
+  names the growth stage, warns ahead of the stages most hurt by thirst (wheat heading, maize silking, potato tuber
+  set, citrus flowering), and the water line uses the crop's own FAO-56 coefficient (ETc = Kc × ET0) for its stage.
+  The trend and the PDF draw the crop's normal range next to the field's own line. Kc values and stage lengths are
+  from FAO-56 Tables 11 and 12; the normal NDVI ranges are a rough guide written for FarmSat, not FAO numbers.
 - **Find your town or village by name** (Arabic or English) and the map moves there, ready to draw the field.
   Free place names from GeoNames via Open-Meteo, no key.
 - **On the phone like an app.** Add FarmSat to the home screen; the page opens without internet and shows your
@@ -115,6 +122,8 @@ dotnet run --project src/FarmSat.Cli -- report --geojson samples/sample-pivot.ge
 dotnet run --project src/FarmSat.Cli -- compare --geojson samples/sample-pivot.geojson --before 2026-09-15 --after 2026-12-21
 dotnet run --project src/FarmSat.Cli -- fields --geojson samples/desert-road-pivots.geojson --lang en   # 7 public pivots, ranked
 dotnet run --project src/FarmSat.Cli -- radar --geojson samples/sample-pivot.geojson --days 90   # experimental Sentinel-1
+dotnet run --project src/FarmSat.Cli -- report --lat 30.4071 --lon 30.3908 --radius 280 --crop wheat --planted 2026-11-15
+dotnet run --project src/FarmSat.Cli -- weather --lat 30.4071 --lon 30.3908 --crop citrus --lang ar
 ```
 
 `--source auto` (default: Earth Search, then the public AWS bucket), `earth-search`, `aws-bucket` or `demo`.
@@ -130,6 +139,8 @@ curl -X POST localhost:5080/api/report -H 'content-type: application/json' -o re
   -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"lang":"en"}'
 curl -X POST localhost:5080/api/compare -H 'content-type: application/json' \
   -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"before":"2026-09-15","after":"2026-12-21"}'
+curl -X POST localhost:5080/api/analyze -H 'content-type: application/json' \
+  -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"crop":"wheat","planted":"2026-11-15"}'   # GET /api/crops lists the crops
 curl -X POST localhost:5080/api/fields -H 'content-type: application/json' \
   -d "{\"geoJson\": $(cat samples/desert-road-pivots.geojson)}"        # /api/fields/report for the PDF
 ```
@@ -169,6 +180,9 @@ use, change and share with attribution. Every output carries **"Contains modifie
 - 10 m pixels: single young trees and planting pits are too small to see.
 - The simple view's light and advice are hints from images, not an agronomist's advice. The water figure from ET0 is
   for a crop covering the whole field; young or sparse crops need less, and the crop type changes it.
+- The normal NDVI range for each crop is approximate: variety, plant density, soil and, in orchards, how much ground
+  the trees cover all move it. The satellite cannot tell the crop by itself; the comparison is only as good as the
+  crop and planting date you give.
 - NDVI and SAVI are indicators, not a diagnosis. Dust, haze and thin cloud lower them. A drop can be harvest.
 - The health classes (bare < 0.15, weak < 0.30, moderate < 0.50, healthy ≥ 0.50 NDVI) are tuned roughly for
   irrigated desert land and will change.

@@ -5,6 +5,9 @@ export type SavedField = {
   id: string;
   name: string;
   req: { lat: number; lon: number; radiusMeters: number } | { geometry: { type: 'Polygon'; coordinates: number[][][] } };
+  /** What grows there and when it was planted, if the owner said. */
+  crop?: string;
+  planted?: string;
   last?: { imageDate: string; light: Light; healthy: number; checked: string };
 };
 

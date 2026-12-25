@@ -26,6 +26,7 @@ export type Report = {
   waterLegend?: { value: number; color: string }[];
   /** The result in plain words for a land owner who is not an expert. */
   plain?: Plain;
+  crop?: CropAssessment | null;
   zones?: Zones;
 };
 
@@ -58,9 +59,20 @@ export type AnalyzeResponse = {
   images: { trueColor: string; ndvi: string; savi: string; ndmi?: string | null; ndwi?: string | null; zones?: string | null };
 };
 
+type CropPart = { crop?: string; planted?: string };
+
 export type AnalyzeRequest =
-  | { geometry: Geometry; days?: number; maxCloud?: number; source?: string; name?: string }
-  | { lat: number; lon: number; radiusMeters: number; days?: number; maxCloud?: number; source?: string; name?: string };
+  | ({ geometry: Geometry; days?: number; maxCloud?: number; source?: string; name?: string } & CropPart)
+  | ({ lat: number; lon: number; radiusMeters: number; days?: number; maxCloud?: number; source?: string; name?: string } & CropPart);
+
+/** The field against what is normal for the user's crop at its age. */
+export type CropAssessment = {
+  key: string; nameAr: string; nameEn: string; perennial: boolean; planted: string | null; imageDate: string;
+  ageDays: number | null; stage: string; phaseAr: string | null; phaseEn: string | null; kc: number;
+  expectedLow: number; expectedHigh: number; actual: number | null;
+  status: 'normal' | 'above' | 'below' | 'far-below' | 'unknown';
+  linesAr: string[]; linesEn: string[]; source: string; noteAr: string; noteEn: string;
+};
 
 export type LayerKey = 'ndvi' | 'savi' | 'ndmi' | 'ndwi' | 'trueColor' | 'change' | 'radar' | 'zones';
 
@@ -132,6 +144,8 @@ export type Trend = {
   scenesFound: number;
   scenesSkippedForCloud: number;
   points: TrendPoint[];
+  /** With a crop: the rough normal NDVI range for it at each date. */
+  expected?: { date: string; low: number; high: number; stage: string; phaseAr: string | null; phaseEn: string | null }[] | null;
   alerts: HealthAlert[];
   warnings: string[];
 };
@@ -146,5 +160,7 @@ export type WeatherResponse = {
     waterM3PerFeddanPerDay: number; waterM3PerHectarePerDay: number;
     heatDays: string[]; coldDays: string[]; windyDays: string[];
     linesAr: string[]; linesEn: string[];
+    crop?: { key: string; nameAr: string; nameEn: string; phaseAr: string | null; phaseEn: string | null; kc: number;
+      etcPerDayMm: number; m3PerFeddanPerDay: number; m3PerHectarePerDay: number } | null;
   };
 };

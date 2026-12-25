@@ -27,7 +27,14 @@ public static class ReportWriter
         ? "Demo data: a made-up scene, not a real satellite image."
         : $"{Attribution} {r.Scene.Datetime.Year}";
 
-    public static object ToJsonModel(AnalysisResult r) => new
+    public static object ToJsonModel(AnalysisResult r, Crops.CropPlan? crop = null)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var assessment = crop is null ? null : Crops.CropAssessor.Assess(crop, r, today);
+        return ToJsonModel(r, assessment, today);
+    }
+
+    private static object ToJsonModel(AnalysisResult r, Crops.CropAssessment? crop, DateOnly today) => new
     {
         tool = "FarmSat",
         version = typeof(ReportWriter).Assembly.GetName().Version?.ToString(3),
@@ -44,7 +51,8 @@ public static class ReportWriter
         waterShare = r.WaterShare,
         classes = r.Classes.Select(c => new { c.Key, c.LabelAr, c.LabelEn, share = Math.Round(c.Share, 3), c.Color }),
         summary = r.Summary,
-        plain = PlainVerdictBuilder.Build(r, DateOnly.FromDateTime(DateTime.UtcNow)),
+        plain = PlainVerdictBuilder.Build(r, today, crop),
+        crop,
         zones = ZonesJson(ManagementZones.Build(r)),
         imageBounds = new { west = r.ImageBounds.MinLon, south = r.ImageBounds.MinLat, east = r.ImageBounds.MaxLon, north = r.ImageBounds.MaxLat },
         image = new { width = r.ImageWidth, height = r.ImageHeight },
@@ -69,7 +77,7 @@ public static class ReportWriter
         ? "Demo data: made-up scenes, not real satellite images."
         : t.From.Year == t.To.Year ? $"{Attribution} {t.To.Year}" : $"{Attribution} {t.From.Year}-{t.To.Year}";
 
-    public static object ToJsonModel(TrendResult t) => new
+    public static object ToJsonModel(TrendResult t, Crops.CropPlan? crop = null) => new
     {
         tool = "FarmSat",
         version = typeof(ReportWriter).Assembly.GetName().Version?.ToString(3),
@@ -82,6 +90,9 @@ public static class ReportWriter
         scenesFound = t.ScenesFound,
         scenesSkippedForCloud = t.ScenesSkippedForCloud,
         points = t.Points,
+        // With a crop: the NDVI range of a healthy field of that crop at each date, to draw next to the field's own line.
+        expected = crop is null ? null : Crops.CropCatalog.Curve(crop, t.From, t.To)
+            .Select(d => new { date = d.Date, low = d.NdviLow, high = d.NdviHigh, stage = d.Stage, phaseAr = d.Phase?.NameAr, phaseEn = d.Phase?.NameEn }),
         alerts = t.Alerts,
         warnings = t.Warnings,
         notes = t.Notes ?? [],
@@ -99,10 +110,10 @@ public static class ReportWriter
         static string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
     }
 
-    public static void WriteTrend(TrendResult t, string folder)
+    public static void WriteTrend(TrendResult t, string folder, Crops.CropPlan? crop = null)
     {
         Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(folder, "trend.json"), JsonSerializer.Serialize(ToJsonModel(t), Json));
+        File.WriteAllText(Path.Combine(folder, "trend.json"), JsonSerializer.Serialize(ToJsonModel(t, crop), Json));
         File.WriteAllText(Path.Combine(folder, "trend.csv"), TrendCsv(t));
     }
 
@@ -203,15 +214,15 @@ public static class ReportWriter
         File.WriteAllText(Path.Combine(folder, "compare.json"), JsonSerializer.Serialize(ToJsonModel(c), Json));
     }
 
-    public static void WriteFolder(AnalysisResult r, string folder)
+    public static void WriteFolder(AnalysisResult r, string folder, Crops.CropPlan? crop = null)
     {
         Directory.CreateDirectory(folder);
-        foreach (var (name, bytes) in Files(r))
+        foreach (var (name, bytes) in Files(r, crop))
             File.WriteAllBytes(Path.Combine(folder, name), bytes);
     }
 
     /// <summary>Every output file of one analysis: pictures, GeoTIFFs for GIS tools, the report and a one-row CSV.</summary>
-    public static IEnumerable<(string Name, byte[] Bytes)> Files(AnalysisResult r)
+    public static IEnumerable<(string Name, byte[] Bytes)> Files(AnalysisResult r, Crops.CropPlan? crop = null)
     {
         yield return ("truecolor.png", r.TrueColorPng);
         yield return ("ndvi.png", r.NdviPng);
@@ -222,14 +233,14 @@ public static class ReportWriter
         yield return ("zones.png", zones.Png);
         yield return ("ndvi.tif", NdviGeoTiff(r));
         yield return ("zones.tif", ZonesGeoTiff(r, zones));
-        yield return ("report.json", Encoding.UTF8.GetBytes(JsonSerializer.Serialize(ToJsonModel(r), Json)));
+        yield return ("report.json", Encoding.UTF8.GetBytes(JsonSerializer.Serialize(ToJsonModel(r, crop), Json)));
         yield return ("report.md", Encoding.UTF8.GetBytes(Markdown(r)));
         yield return ("report.html", Encoding.UTF8.GetBytes(Html(r)));
-        yield return ("summary.csv", Encoding.UTF8.GetBytes(SummaryCsv(r, zones)));
+        yield return ("summary.csv", Encoding.UTF8.GetBytes(SummaryCsv(r, zones, crop)));
     }
 
     /// <summary>All the files of one analysis in a zip, with the field outline as GeoJSON and a short read-me.</summary>
-    public static byte[] ExportZip(AnalysisResult r, Geo.Field field)
+    public static byte[] ExportZip(AnalysisResult r, Geo.Field field, Crops.CropPlan? crop = null)
     {
         using var ms = new MemoryStream();
         using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
@@ -240,7 +251,7 @@ public static class ReportWriter
                 using var s = e.Open();
                 s.Write(bytes);
             }
-            foreach (var (name, bytes) in Files(r)) Add(name, bytes);
+            foreach (var (name, bytes) in Files(r, crop)) Add(name, bytes);
             var feature = new { type = "Feature", properties = new { name = r.FieldName }, geometry = field.ToGeoJsonGeometry() };
             Add("field.geojson", Encoding.UTF8.GetBytes(JsonSerializer.Serialize(feature, Json)));
             Add("README.txt", Encoding.UTF8.GetBytes(ExportReadme(r)));
@@ -262,17 +273,21 @@ public static class ReportWriter
         {AttributionFor(r)}.
         """;
 
-    public static string SummaryCsv(AnalysisResult r, ZonesResult zones)
+    public static string SummaryCsv(AnalysisResult r, ZonesResult zones, Crops.CropPlan? crop = null)
     {
         double Share(string key) => r.Classes.FirstOrDefault(c => c.Key == key)?.Share ?? 0;
-        var plain = PlainVerdictBuilder.Build(r, DateOnly.FromDateTime(DateTime.UtcNow));
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var assessment = crop is null ? null : Crops.CropAssessor.Assess(crop, r, today);
+        var plain = PlainVerdictBuilder.Build(r, today, assessment);
         string Q(string s) => s.Contains(',') || s.Contains('"') ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
         string N(double? v, string f = "0.###") => v is null ? "" : v.Value.ToString(f, CultureInfo.InvariantCulture);
-        var head = "name,area_ha,image_date,scene_id,cloud_over_field,ndvi_mean,ndvi_median,savi_mean,ndmi_mean,water_share,healthy_share,moderate_share,weak_share,bare_share,light,weak_zone_ha,middle_zone_ha,strong_zone_ha";
+        var head = "name,area_ha,image_date,scene_id,cloud_over_field,ndvi_mean,ndvi_median,savi_mean,ndmi_mean,water_share,healthy_share,moderate_share,weak_share,bare_share,light,weak_zone_ha,middle_zone_ha,strong_zone_ha,crop,planted,crop_status,expected_ndvi_low,expected_ndvi_high";
         double? Zone(int id) => zones.Zones.FirstOrDefault(z => z.Id == id)?.AreaHectares;
         var row = string.Join(',', Q(r.FieldName), N(r.AreaHectares, "0.##"), r.Scene.Datetime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Q(r.Scene.Id),
             N(r.FieldCloudFraction), N(r.Ndvi.Mean), N(r.Ndvi.Median), N(r.Savi.Mean), N(r.Ndmi?.Mean), N(r.WaterShare),
-            N(Share("healthy")), N(Share("moderate")), N(Share("weak")), N(Share("bare")), plain.Light, N(Zone(1), "0.##"), N(Zone(2), "0.##"), N(Zone(3), "0.##"));
+            N(Share("healthy")), N(Share("moderate")), N(Share("weak")), N(Share("bare")), plain.Light, N(Zone(1), "0.##"), N(Zone(2), "0.##"), N(Zone(3), "0.##"),
+            assessment?.Key ?? "", assessment?.Planted?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "", assessment?.Status ?? "",
+            N(assessment?.ExpectedLow), N(assessment?.ExpectedHigh));
         return head + "\n" + row + "\n";
     }
 

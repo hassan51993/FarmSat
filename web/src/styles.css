@@ -48,6 +48,14 @@ td { padding: 5px 0; border-bottom: 1px solid var(--line); }
 .trend .axis { font-size: 10px; fill: var(--muted); }
 .trend .band { fill: var(--series, var(--green)); opacity: .15; }
 .trend .line { fill: none; stroke: var(--series, var(--green)); stroke-width: 2; stroke-linejoin: round; }
+.trend .expected { fill: none; stroke: #d97706; stroke-width: 1.4; stroke-dasharray: 4 3; }
+.trend-legend { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; font-size: .8rem; color: var(--muted, #5b6b5e); margin: .2rem 0 0; }
+.trend-legend .key { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--green); }
+.trend-legend .expected-key { border-top: 2px dashed #d97706; margin-inline-start: .6rem; }
+.crop-pick { display: flex; gap: .5rem; flex-wrap: wrap; align-items: end; }
+.crop-pick label { display: flex; flex-direction: column; gap: .2rem; flex: 1 1 140px; }
+.crop-card { border: 1px solid var(--line, #dfe6df); border-radius: 10px; padding: .6rem .8rem; margin: .6rem 0; }
+.crop-card .status-below, .crop-card .status-far-below { color: #9a3412; }
 .trend .dot { fill: var(--series, var(--green)); stroke: #fbfcfa; stroke-width: 2; }
 .trend .dot.alert { fill: #c2410c; }
 .trend .crosshair { stroke: var(--muted); stroke-width: 1; }

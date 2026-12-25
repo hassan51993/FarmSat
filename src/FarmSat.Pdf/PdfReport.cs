@@ -47,7 +47,7 @@ public static class PdfReport
         "Open water (NDWI) over time",
         "No health alerts.", "Alerts", "Made with FarmSat", "Page");
 
-    public static byte[] Render(AnalysisResult r, TrendResult? trend = null, string lang = "ar")
+    public static byte[] Render(AnalysisResult r, TrendResult? trend = null, string lang = "ar", FarmSat.Core.Crops.CropPlan? crop = null)
     {
         bool rtl = lang != "en";
         var w = rtl ? Ar : En;
@@ -69,9 +69,10 @@ public static class PdfReport
             var page = new PageWriter(doc, text, rtl, w, r);
             page.Header();
             page.Summary(rtl ? r.Summary.HeadlineAr : r.Summary.HeadlineEn, rtl ? r.Summary.DetailsAr : r.Summary.DetailsEn);
+            if (crop is not null) page.Crop(FarmSat.Core.Crops.CropAssessor.Assess(crop, r, DateOnly.FromDateTime(DateTime.UtcNow)));
             page.MapAndFacts();
             page.Classes();
-            if (trend is not null) page.Trend(trend);
+            if (trend is not null) page.Trend(trend, crop);
             page.Finish();
             doc.Close();
         }
@@ -286,6 +287,15 @@ public static class PdfReport
             _y += 8;
         }
 
+        /// <summary>The crop the user named: its stage, and the field set against what is normal for it.</summary>
+        public void Crop(FarmSat.Core.Crops.CropAssessment a)
+        {
+            Text(rtl ? $"المحصول: {a.NameAr}" : $"Crop: {a.NameEn}", 12, Ink, bold: true);
+            foreach (var line in rtl ? a.LinesAr : a.LinesEn) Text("• " + line, 10, a.Status is "below" or "far-below" ? AlertInk : Ink, indent: 6);
+            Text(rtl ? a.NoteAr : a.NoteEn, 8, Muted);
+            _y += 8;
+        }
+
         public void MapAndFacts()
         {
             const float box = 250;
@@ -378,7 +388,7 @@ public static class PdfReport
             _y += 16;
         }
 
-        public void Trend(TrendResult t)
+        public void Trend(TrendResult t, FarmSat.Core.Crops.CropPlan? crop = null)
         {
             Need(250);
             Text(w.Trend, 13, Ink, bold: true);
@@ -391,8 +401,12 @@ public static class PdfReport
             var classNames = HealthClasses.All.ToDictionary(k => k.Key, k => rtl ? k.LabelAr : k.LabelEn);
             Chart(t, "NDVI", 0, 1, [0.15, 0.30, 0.50],
                 [classNames["bare"], classNames["weak"], classNames["moderate"], classNames["healthy"]], Green,
-                p => (p.NdviMedian, p.NdviP10, p.NdviP90), ["ndvi-drop", "low-area-up", "below-peak"]);
+                p => (p.NdviMedian, p.NdviP10, p.NdviP90), ["ndvi-drop", "low-area-up", "below-peak"],
+                expected: crop is null ? null : FarmSat.Core.Crops.CropCatalog.Curve(crop, t.Points[0].Date, t.Points[^1].Date, 3));
             Text(w.TrendCaption, 8, Muted);
+            if (crop is not null)
+                Text(rtl ? $"الخط المتقطع البرتقالي: المعدل الطبيعي التقريبي لل{crop.Crop.NameAr} في كل عمر."
+                         : $"Dashed orange lines: the rough normal range for {crop.Crop.NameEn.ToLowerInvariant()} at each age.", 8, Muted);
 
             if (t.Points.Any(p => p.NdmiMedian is not null))
             {
@@ -421,7 +435,8 @@ public static class PdfReport
 
         /// <summary>One index over time: the median line, the middle-80% band, band names in the right margin.</summary>
         private void Chart(TrendResult t, string title, double min, double max, double[] edges, string[] bandNames, SKColor color,
-            Func<TrendPoint, (double Mid, double Lo, double Hi)?> get, string[] alertKinds, string edgeFormat = "0.00")
+            Func<TrendPoint, (double Mid, double Lo, double Hi)?> get, string[] alertKinds, string edgeFormat = "0.00",
+            IReadOnlyList<FarmSat.Core.Crops.CropDay>? expected = null)
         {
             var pts = t.Points.Select(p => (p, v: get(p))).Where(x => x.v is not null).Select(x => (x.p, v: x.v!.Value)).ToList();
             if (pts.Count == 0) return;
@@ -467,6 +482,24 @@ public static class PdfReport
                 pb.Close();
                 using var path = pb.Detach();
                 c.DrawPath(path, band);
+            }
+            if (expected is { Count: > 1 } && t1 > t0)
+            {
+                using var exp = new SKPaint { Color = new SKColor(0xd9, 0x77, 0x06), StrokeWidth = 1.2f, Style = SKPaintStyle.Stroke, IsAntialias = true,
+                    PathEffect = SKPathEffect.CreateDash([4, 3], 0) };
+                var inRange = expected.Where(d => d.Date.DayNumber >= t0 && d.Date.DayNumber <= t1).ToList();
+                foreach (var edge in new Func<FarmSat.Core.Crops.CropDay, double>[] { d => d.NdviLow, d => d.NdviHigh })
+                {
+                    if (inRange.Count < 2) break;
+                    using var eb = new SKPathBuilder();
+                    for (int i = 0; i < inRange.Count; i++)
+                    {
+                        var pt = new SKPoint(X(inRange[i].Date.DayNumber), Y(edge(inRange[i])));
+                        if (i == 0) eb.MoveTo(pt); else eb.LineTo(pt);
+                    }
+                    using var ep = eb.Detach();
+                    c.DrawPath(ep, exp);
+                }
             }
             using var linePaint = new SKPaint { Color = color, StrokeWidth = 1.8f, Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeJoin = SKStrokeJoin.Round };
             using (var lb = new SKPathBuilder())

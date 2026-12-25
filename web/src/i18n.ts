@@ -1,6 +1,16 @@
 export type Lang = 'en' | 'ar';
 
 const en = {
+  cropLabel: 'What grows there (optional)',
+  cropNone: 'Not set',
+  plantedLabel: 'Planted on',
+  plantedNeeded: 'Pick the planting date so FarmSat can tell what is normal for its age.',
+  cropTitle: 'Your crop',
+  cropExpected: 'Normal for the crop',
+  cropStatus: { normal: 'normal for its age', above: 'above the usual', below: 'a little under normal', 'far-below': 'well under normal', unknown: 'cannot compare' } as Record<string, string>,
+  cropNumbers: (actual: string, low: string, high: string) => `NDVI ${actual}, normal ${low} to ${high}`,
+  cropKc: (kc: string) => `FAO-56 crop coefficient (Kc) on the image date: ${kc}`,
+  cropAge: (d: number) => `${d} days since planting`,
   tagline: 'Crop health for your field from free satellite images',
   wip: 'Work in progress, not for production use.',
   step1: '1. Pick the field',
@@ -141,6 +151,16 @@ const en = {
 export type Dict = typeof en;
 
 const ar: Dict = {
+  cropLabel: 'إيه اللي مزروع (اختياري)',
+  cropNone: 'مش محدد',
+  plantedLabel: 'اتزرع يوم',
+  plantedNeeded: 'اختار تاريخ الزراعة عشان نعرف إيه الطبيعي لعمر الزرع.',
+  cropTitle: 'زرعك',
+  cropExpected: 'الطبيعي للمحصول',
+  cropStatus: { normal: 'طبيعي لعمره', above: 'أعلى من المعتاد', below: 'أقل شوية من الطبيعي', 'far-below': 'أقل كتير من الطبيعي', unknown: 'مش قادرين نقارن' } as Record<string, string>,
+  cropNumbers: (actual: string, low: string, high: string) => `NDVI ${actual}، والطبيعي من ${low} لـ ${high}`,
+  cropKc: (kc: string) => `معامل المحصول (Kc) من FAO-56 يوم الصورة: ${kc}`,
+  cropAge: (d: number) => `${d} يوم من الزراعة`,
   tagline: 'حالة الزرع في أرضك من صور القمر الصناعي المجانية',
   wip: en.wip,
   step1: '١. حدّد الأرض',

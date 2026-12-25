@@ -61,7 +61,12 @@ function scaleFor(metric: Metric, labels: Labels, points: TrendPoint[]): Scale {
 }
 
 /** One index per clear image: the median, with the middle 80% of the field as a band. One series, so no legend. */
-export default function TrendChart({ points: all, alerts, labels, metric = 'ndvi' }: { points: TrendPoint[]; alerts: HealthAlert[]; labels: Labels; metric?: Metric }) {
+export type Expected = { date: string; low: number; high: number };
+
+/** With `expected` (NDVI only): dashed lines for the rough normal range of the user's crop at each date, and a legend. */
+export default function TrendChart({ points: all, alerts, labels, metric = 'ndvi', expected, expectedLabel }: {
+  points: TrendPoint[]; alerts: HealthAlert[]; labels: Labels; metric?: Metric; expected?: Expected[] | null; expectedLabel?: string;
+}) {
   const [hover, setHover] = useState<number | null>(null);
   const s = scaleFor(metric, labels, all);
   const points = all.filter((p) => s.get(p) !== null);
@@ -84,6 +89,13 @@ export default function TrendChart({ points: all, alerts, labels, metric = 'ndvi
   const h = hover === null ? null : points[hover];
   const hv = hover === null ? null : v[hover];
   const medianLabel = metric === 'ndvi' ? labels.median : metric === 'ndmi' ? labels.moisture : labels.water;
+  const exp = metric === 'ndvi' && expected && expectedLabel ? expected.filter((e) => { const ms = Date.parse(e.date); return ms >= t0 && ms <= t1; }) : [];
+  const expPath = (k: 'low' | 'high') => exp.map((e, i) => `${i ? 'L' : 'M'}${X(Date.parse(e.date)).toFixed(1)},${Y(e[k]).toFixed(1)}`).join('');
+  const expAt = (date: string) => {
+    if (exp.length === 0) return null;
+    const ms = Date.parse(date);
+    return exp.reduce((a, b) => (Math.abs(Date.parse(b.date) - ms) < Math.abs(Date.parse(a.date) - ms) ? b : a));
+  };
 
   return (
     <div className="trend" data-testid={`trend-chart-${metric}`} dir="ltr">
@@ -104,6 +116,12 @@ export default function TrendChart({ points: all, alerts, labels, metric = 'ndvi
           <text key={m.ms} x={X(m.ms)} y={H - 8} className="axis" textAnchor="middle">{m.label}</text>
         ))}
         {s.spread && <path d={band} className="band" />}
+        {exp.length > 1 && (
+          <g data-testid="trend-expected">
+            <path d={expPath('low')} className="expected" />
+            <path d={expPath('high')} className="expected" />
+          </g>
+        )}
         <path d={line} className="line" />
         {hover !== null && <line x1={xs[hover]} x2={xs[hover]} y1={T} y2={Y(s.min)} className="crosshair" />}
         {points.map((p, i) => (
@@ -123,7 +141,14 @@ export default function TrendChart({ points: all, alerts, labels, metric = 'ndvi
           <span>{medianLabel}: {s.fmt(hv.mid)}</span>
           {s.spread && <span>{labels.band}: {hv.lo.toFixed(2)}–{hv.hi.toFixed(2)}</span>}
           {metric === 'ndvi' && <span>{labels.low}: {Math.round(h.lowShare * 100)}%</span>}
+          {expAt(h.date) && <span>{expectedLabel}: {expAt(h.date)!.low.toFixed(2)}–{expAt(h.date)!.high.toFixed(2)}</span>}
         </div>
+      )}
+      {exp.length > 1 && (
+        <p className="trend-legend" dir="auto">
+          <span className="key line-key" /> {medianLabel}
+          <span className="key expected-key" /> {expectedLabel}
+        </p>
       )}
       <details>
         <summary>{labels.table}</summary>

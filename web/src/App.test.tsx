@@ -509,3 +509,71 @@ describe('place search', () => {
     await waitFor(() => expect(screen.getByTestId('place-none')).toBeTruthy());
   });
 });
+
+describe('crop type', () => {
+  const assessment = {
+    key: 'wheat', nameAr: 'قمح', nameEn: 'Wheat', perennial: false, planted: '2026-09-16', imageDate: '2026-12-21',
+    ageDays: 96, stage: 'mid', phaseAr: 'طرد السنابل والتزهير', phaseEn: 'heading and flowering', kc: 1.15,
+    expectedLow: 0.55, expectedHigh: 0.86, actual: 0.7, status: 'normal' as const,
+    linesAr: ['يوم الصورة كان عمر القمح 96 يوم، في مرحلة طرد السنابل والتزهير.'], linesEn: ['The wheat was 96 days old on the image date, at heading and flowering.'],
+    source: 'FAO-56 Table 12', noteAr: 'تقريبي', noteEn: 'approximate',
+  };
+  const withCrop = { ...response, report: { ...response.report, crop: assessment } };
+
+  it('asks for the planting date of a field crop, sends it, and shows the crop card', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(withCrop), { status: 200 }));
+    render(<App />);
+    fireEvent.change(screen.getByTestId('latlon'), { target: { value: '30.4071, 30.3908' } });
+    fireEvent.change(screen.getByTestId('crop'), { target: { value: 'wheat' } });
+    expect(screen.getByTestId('planted-needed')).toBeTruthy();
+    expect((screen.getByTestId('analyze') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByTestId('planted'), { target: { value: '2026-09-16' } });
+    fireEvent.click(screen.getByTestId('analyze'));
+
+    await waitFor(() => expect(screen.getByTestId('crop-card')).toBeTruthy());
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    expect(body).toMatchObject({ crop: 'wheat', planted: '2026-09-16' });
+    expect(screen.getByTestId('crop-status').textContent).toBe('normal for its age');
+    expect(screen.getByTestId('crop-card').textContent).toContain('NDVI 0.70, normal 0.55 to 0.86');
+  });
+
+  it('needs no planting date for a tree crop', () => {
+    render(<App />);
+    fireEvent.change(screen.getByTestId('latlon'), { target: { value: '30.4071, 30.3908' } });
+    fireEvent.change(screen.getByTestId('crop'), { target: { value: 'olive' } });
+    expect(screen.queryByTestId('planted')).toBeNull();
+    expect((screen.getByTestId('analyze') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('keeps the crop with a saved field and sends it again when the field is opened', async () => {
+    localStorage.setItem('farmsat.view', 'simple');
+    localStorage.setItem('farmsat.fields', JSON.stringify([{ id: 'a', name: 'الدايرة', req: { lat: 30.4071, lon: 30.3908, radiusMeters: 280 }, crop: 'citrus' }]));
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(withCrop), { status: 200 }));
+    render(<App />);
+    fireEvent.click(screen.getByTestId('saved-a'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    expect(body).toMatchObject({ crop: 'citrus' });
+    expect(body.planted).toBeUndefined();
+    expect((screen.getByTestId('crop') as HTMLSelectElement).value).toBe('citrus');
+  });
+
+  it('draws the normal range for the crop next to the field in the trend', async () => {
+    const trendWith = { trend: { ...trendResponse.trend, expected: [
+      { date: '2026-11-24', low: 0.4, high: 0.7, stage: 'development', phaseAr: null, phaseEn: null },
+      { date: '2026-12-24', low: 0.55, high: 0.86, stage: 'mid', phaseAr: null, phaseEn: null },
+    ] } };
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(withCrop), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(trendWith), { status: 200 }));
+    render(<App />);
+    fireEvent.change(screen.getByTestId('latlon'), { target: { value: '30.4071, 30.3908' } });
+    fireEvent.change(screen.getByTestId('crop'), { target: { value: 'wheat' } });
+    fireEvent.change(screen.getByTestId('planted'), { target: { value: '2026-09-16' } });
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('trend')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('trend'));
+    await waitFor(() => expect(screen.getByTestId('trend-expected')).toBeTruthy());
+    expect(screen.getByText(/Normal for the crop: Wheat/)).toBeTruthy();
+  });
+});

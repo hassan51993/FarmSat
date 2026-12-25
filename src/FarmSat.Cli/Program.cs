@@ -1,6 +1,7 @@
 using System.Globalization;
 using FarmSat.Core;
 using FarmSat.Core.Analysis;
+using FarmSat.Core.Crops;
 using FarmSat.Core.Geo;
 using FarmSat.Core.Reports;
 using FarmSat.Pdf;
@@ -31,6 +32,10 @@ static class Cli
       --max-cloud <0..1>    Max share of the field under cloud (default: 0.2)
       --source <name>       auto | earth-search | aws-bucket | demo (default: auto)
       --name <text>         Field name for the report
+      --crop <name>         What grows there: wheat, maize, berseem, potato, tomato, citrus, olive, date-palm.
+                            The verdict then compares the field with what is normal for that crop at its age,
+                            and the water need uses the crop's FAO-56 coefficient (check, report, trend, weather).
+      --planted <yyyy-mm-dd> Planting date, for field crops (not needed for citrus, olive, date-palm)
 
     check writes: truecolor.png, ndvi.png, savi.png, ndmi.png, ndwi.png, ndvi.tif, report.json, report.md, report.html
     trend writes: trend.json, trend.csv (one row per clear image) and prints any health alerts.
@@ -65,11 +70,19 @@ static class Cli
             return 2;
         }
 
+        CropPlan? crop;
+        try { crop = CropCatalog.Plan(opts.GetValueOrDefault("crop"), opts.GetValueOrDefault("planted"), DateOnly.FromDateTime(DateTime.UtcNow)); }
+        catch (ArgumentException e)
+        {
+            Console.Error.WriteLine(e.Message);
+            return 2;
+        }
+
         string source = opts.GetValueOrDefault("source", "auto");
-        if (args[0] == "trend") return await TrendAsync(field, source, opts);
+        if (args[0] == "trend") return await TrendAsync(field, source, opts, crop);
         if (args[0] == "compare") return await CompareAsync(field, source, opts);
         if (args[0] == "radar") return await RadarAsync(field, opts);
-        if (args[0] == "weather") return await WeatherAsync(field, opts);
+        if (args[0] == "weather") return await WeatherAsync(field, opts, crop);
         var analysisOptions = new AnalysisOptions
         {
             Days = int.Parse(opts.GetValueOrDefault("days", "45"), CultureInfo.InvariantCulture),
@@ -84,7 +97,7 @@ static class Cli
         try
         {
             var result = await analyzer.AnalyzeAsync(field, analysisOptions);
-            ReportWriter.WriteFolder(result, outDir);
+            ReportWriter.WriteFolder(result, outDir, crop);
             if (args[0] == "report")
             {
                 int trendDays = int.Parse(opts.GetValueOrDefault("trend-days", "180"), CultureInfo.InvariantCulture);
@@ -93,10 +106,10 @@ static class Cli
                 {
                     Console.WriteLine($"Reading the last {trendDays} days for the trend...");
                     trend = await analyzer.TrendAsync(field, new TrendOptions { Days = trendDays, To = analysisOptions.To });
-                    ReportWriter.WriteTrend(trend, outDir);
+                    ReportWriter.WriteTrend(trend, outDir, crop);
                 }
                 string lang = opts.GetValueOrDefault("lang", "ar");
-                File.WriteAllBytes(Path.Combine(outDir, "report.pdf"), PdfReport.Render(result, trend, lang));
+                File.WriteAllBytes(Path.Combine(outDir, "report.pdf"), PdfReport.Render(result, trend, lang, crop));
                 Console.WriteLine($"PDF report ({(lang == "en" ? "English" : "Arabic")}): {Path.GetFullPath(Path.Combine(outDir, "report.pdf"))}");
             }
             Console.WriteLine();
@@ -107,6 +120,12 @@ static class Cli
                 (result.WaterShare is { } ws ? $", open water {Pct.Of(ws)}" : ""));
             Console.WriteLine(result.Summary.HeadlineEn);
             foreach (var d in result.Summary.DetailsEn) Console.WriteLine($"  - {d}");
+            if (crop is not null)
+            {
+                var a = CropAssessor.Assess(crop, result, DateOnly.FromDateTime(DateTime.UtcNow));
+                Console.WriteLine($"Crop: {a.NameEn} ({a.Status}).");
+                foreach (var line in a.LinesEn) Console.WriteLine($"  - {line}");
+            }
             foreach (var w in result.Warnings) Console.WriteLine($"Warning: {w}");
             foreach (var n in result.Notes ?? []) Console.WriteLine($"Note: {n}");
             Console.WriteLine($"\nWrote {Path.GetFullPath(outDir)} (open report.html)");
@@ -125,7 +144,7 @@ static class Cli
         }
     }
 
-    private static async Task<int> WeatherAsync(Field field, Dictionary<string, string> opts)
+    private static async Task<int> WeatherAsync(Field field, Dictionary<string, string> opts, CropPlan? crop)
     {
         string source = opts.GetValueOrDefault("source", "open-meteo");
         bool ar = opts.GetValueOrDefault("lang", "en") == "ar";
@@ -134,7 +153,7 @@ static class Cli
         try
         {
             var today = opts.TryGetValue("to", out var to) ? DateOnly.Parse(to, CultureInfo.InvariantCulture) : DateOnly.FromDateTime(DateTime.UtcNow);
-            var w = await FarmSatServices.CreateWeather(source, http).GetAsync(field.Center.Lat, field.Center.Lon, today);
+            var w = await FarmSatServices.CreateWeather(source, http).GetAsync(field.Center.Lat, field.Center.Lon, today, default, crop);
             Directory.CreateDirectory(outDir);
             File.WriteAllText(Path.Combine(outDir, "weather.json"), System.Text.Json.JsonSerializer.Serialize(w, ReportWriter.Json));
             Console.WriteLine($"Weather at {w.Lat:0.####}, {w.Lon:0.####} ({w.Source}):");
@@ -287,7 +306,7 @@ static class Cli
         }
     }
 
-    private static async Task<int> TrendAsync(Field field, string source, Dictionary<string, string> opts)
+    private static async Task<int> TrendAsync(Field field, string source, Dictionary<string, string> opts, CropPlan? crop)
     {
         var options = new TrendOptions
         {
@@ -301,7 +320,7 @@ static class Cli
         try
         {
             var t = await FarmSatServices.CreateAnalyzer(source, http).TrendAsync(field, options);
-            ReportWriter.WriteTrend(t, outDir);
+            ReportWriter.WriteTrend(t, outDir, crop);
             Console.WriteLine($"\n{t.Points.Count} clear images ({t.ScenesFound} dates found, {t.ScenesSkippedForCloud} too cloudy).");
             Console.WriteLine("date        NDVI median  low share");
             foreach (var p in t.Points) Console.WriteLine($"{p.Date:yyyy-MM-dd}  {p.NdviMedian,11:0.00}  {Pct.Of(p.LowShare),9}");

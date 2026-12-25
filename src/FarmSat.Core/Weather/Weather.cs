@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using FarmSat.Core.Crops;
 
 namespace FarmSat.Core.Weather;
 
@@ -18,7 +19,14 @@ public sealed record WeatherOutlook(
     IReadOnlyList<DateOnly> ColdDays,
     IReadOnlyList<DateOnly> WindyDays,
     IReadOnlyList<string> LinesAr,
-    IReadOnlyList<string> LinesEn);
+    IReadOnlyList<string> LinesEn,
+    /// <summary>With a crop: its FAO-56 Kc today, and the water the crop itself draws per day (ET0 × Kc).</summary>
+    CropWater? Crop = null);
+
+/// <summary>The water one crop draws per day this week: FAO-56 crop evapotranspiration, ETc = Kc × ET0, before rain and
+/// before the losses of the irrigation method.</summary>
+public sealed record CropWater(string Key, string NameAr, string NameEn, string? PhaseAr, string? PhaseEn, double Kc,
+    double EtcPerDayMm, double M3PerFeddanPerDay, double M3PerHectarePerDay);
 
 public sealed record WeatherReport(double Lat, double Lon, string Source, IReadOnlyList<WeatherDay> Days, WeatherOutlook Outlook, string Attribution);
 
@@ -33,7 +41,7 @@ public static class WeatherOutlookBuilder
     public const double HeatC = 38, ColdC = 3, WindyKmh = 45, RainyMm = 2;
     public const double FeddanM2 = 4200;
 
-    public static WeatherOutlook Build(IReadOnlyList<WeatherDay> days)
+    public static WeatherOutlook Build(IReadOnlyList<WeatherDay> days, CropPlan? crop = null, DateOnly? today = null)
     {
         var past = days.Where(d => !d.Forecast).TakeLast(7).ToList();
         var next = days.Where(d => d.Forecast).Take(7).ToList();
@@ -59,7 +67,18 @@ public static class WeatherOutlookBuilder
             ar.Add("مفيش مطر يُذكر متوقع الأسبوع الجاي، فالري عليك.");
             en.Add("No rain worth counting is forecast this week, so watering is up to you.");
         }
-        if (et0 > 0)
+        CropWater? cw = null;
+        if (crop is not null && et0 > 0 && today is { } t && CropCatalog.On(crop, t) is { Stage: not ("before" or "over") } cd)
+        {
+            double etc = et0 * cd.Kc;
+            cw = new CropWater(crop.Crop.Key, crop.Crop.NameAr, crop.Crop.NameEn, cd.Phase?.NameAr, cd.Phase?.NameEn, cd.Kc,
+                Math.Round(etc, 2), Math.Round(etc * FeddanM2 / 1000, 1), Math.Round(etc * 10, 1));
+            string phase = cd.Phase is { } p ? $" في مرحلة {p.NameAr}" : "";
+            string phaseEn = cd.Phase is { } pe ? $" at {pe.NameEn}" : "";
+            ar.Add($"ال{crop.Crop.NameAr}{phase} بيشرب حوالي {N(cw.M3PerFeddanPerDay)} متر مكعب للفدان في اليوم الأسبوع ده. ده اللي الزرع بيشربه، ومية الري الفعلية بتبقى أكتر حسب طريقة الري.");
+            en.Add($"The {crop.Crop.NameEn.ToLowerInvariant()}{phaseEn} draws about {N(cw.M3PerHectarePerDay)} m³ per hectare a day this week ({N(etc)} mm, Kc {cd.Kc.ToString("0.00", CultureInfo.InvariantCulture)} × ET0). That is what the crop uses; the water you pump is more, by how you irrigate.");
+        }
+        else if (et0 > 0)
         {
             ar.Add($"الجو هيسحب حوالي {N(et0)} مم مية في اليوم، يعني حوالي {N(et0 * FeddanM2 / 1000)} متر مكعب للفدان في اليوم لزرع مغطي الأرض كلها. الزرع الصغير بيحتاج أقل.");
             en.Add($"The weather will draw about {N(et0)} mm of water a day: about {N(et0 * 10)} m³ per hectare a day for a crop that covers the whole field. Young crops need less.");
@@ -84,7 +103,7 @@ public static class WeatherOutlookBuilder
         }
         return new WeatherOutlook(Math.Round(rainPast, 1), Math.Round(rainNext, 1), Math.Round(et0, 2),
             Math.Round(et0 * FeddanM2 / 1000, 1), Math.Round(et0 * 10, 1),
-            heat.Select(d => d.Date).ToList(), cold.Select(d => d.Date).ToList(), windy.Select(d => d.Date).ToList(), ar, en);
+            heat.Select(d => d.Date).ToList(), cold.Select(d => d.Date).ToList(), windy.Select(d => d.Date).ToList(), ar, en, cw);
     }
 }
 
@@ -142,10 +161,10 @@ public sealed class WeatherService(IWeatherSource source)
 {
     public const string Attribution = "Weather data by Open-Meteo.com (CC BY 4.0)";
 
-    public async Task<WeatherReport> GetAsync(double lat, double lon, DateOnly today, CancellationToken ct = default)
+    public async Task<WeatherReport> GetAsync(double lat, double lon, DateOnly today, CancellationToken ct = default, CropPlan? crop = null)
     {
         var days = await source.GetDaysAsync(lat, lon, today, ct);
-        return new WeatherReport(lat, lon, source.Name, days, WeatherOutlookBuilder.Build(days),
+        return new WeatherReport(lat, lon, source.Name, days, WeatherOutlookBuilder.Build(days, crop, today),
             source.Name == "demo" ? "Demo data: made-up weather, not a forecast." : Attribution);
     }
 }

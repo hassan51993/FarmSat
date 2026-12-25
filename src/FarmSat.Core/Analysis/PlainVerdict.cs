@@ -1,3 +1,5 @@
+using FarmSat.Core.Crops;
+
 namespace FarmSat.Core.Analysis;
 
 /// <summary>
@@ -30,8 +32,11 @@ public static class PlainVerdictBuilder
         { ("الركن القبلي الغربي", "south-west corner"), ("الناحية القبلي", "south side"), ("الركن القبلي الشرقي", "south-east corner") },
     };
 
-    public static PlainVerdict Build(AnalysisResult r, DateOnly today)
+    /// <param name="crop">When the user said what grows there, the light compares the field with what is normal for that crop
+    /// at its age (young wheat with little green is fine), and the crop's own lines come first.</param>
+    public static PlainVerdict Build(AnalysisResult r, DateOnly today, CropAssessment? crop = null)
     {
+        bool byCrop = crop is { Status: not "unknown" } && r.ValidFraction >= 0.5;
         int age = Math.Max(0, today.DayNumber - DateOnly.FromDateTime(r.Scene.Datetime.UtcDateTime).DayNumber);
         double Share(string key) => r.Classes.FirstOrDefault(c => c.Key == key)?.Share ?? 0;
         double bare = Share("bare"), weak = Share("weak");
@@ -50,7 +55,7 @@ public static class PlainVerdictBuilder
             doEn.Add("Wait for a clearer image: the satellite passes every few days.");
             spot = null;
         }
-        else if (r.Summary.Status == "bare")
+        else if (r.Summary.Status == "bare" && !byCrop)
         {
             light = "grey";
             titleAr = "الأرض شكلها مش مزروعة دلوقتي";
@@ -63,7 +68,27 @@ public static class PlainVerdictBuilder
         {
             double problem = weak + bare;
             bool dry = r.Ndmi is { } m && m.Median < 0.0;
-            if (r.Summary.Status == "weak" || problem >= 0.45)
+            if (byCrop)
+            {
+                string when = crop!.Perennial ? "في الوقت ده من السنة" : "في عمره";
+                string whenEn = crop.Perennial ? "at this time of year" : "of this age";
+                (light, titleAr, titleEn) = crop.Status switch
+                {
+                    "far-below" => ("red", $"الزرع أقل كتير من الطبيعي لل{crop.NameAr} {when}", $"Well under normal for {crop.NameEn.ToLowerInvariant()} {whenEn}"),
+                    "below" => ("yellow", $"الزرع أقل شوية من الطبيعي لل{crop.NameAr} {when}", $"A little under normal for {crop.NameEn.ToLowerInvariant()} {whenEn}"),
+                    _ when crop.Stage == "initial" && !crop.Perennial => ("green", "الزرع لسه صغير، وده طبيعي لعمره", $"The {crop.NameEn.ToLowerInvariant()} is still young; that is normal"),
+                    _ => ("green", $"الزرع ماشي طبيعي لل{crop.NameAr} {when}", $"The {crop.NameEn.ToLowerInvariant()} looks normal {(crop.Perennial ? "for the time of year" : "for its age")}"),
+                };
+                if (light == "green" && dry)
+                {
+                    light = "yellow";
+                    titleAr = "الخضرة طبيعية، بس الورق شكله عطشان";
+                    titleEn = "Normal green, but the leaves look thirsty";
+                }
+                doAr.AddRange(crop.LinesAr);
+                doEn.AddRange(crop.LinesEn);
+            }
+            else if (r.Summary.Status == "weak" || problem >= 0.45)
             {
                 light = "red";
                 titleAr = "محتاج تدخل";
@@ -102,7 +127,7 @@ public static class PlainVerdictBuilder
                 doAr.Add($"فيه مية واقفة على حوالي {Pct.Of(w)} من الأرض: اتأكد إن الصرف كويس.");
                 doEn.Add($"Standing water covers about {Pct.Of(w)} of the field: check the drainage.");
             }
-            if (doAr.Count == 0)
+            if (doAr.Count == (byCrop ? crop!.LinesAr.Count : 0))
             {
                 if (light == "green")
                 {
@@ -116,6 +141,11 @@ public static class PlainVerdictBuilder
                 }
             }
             if (light == "green") spot = null;
+        }
+        if (crop is not null && !byCrop)
+        {
+            doAr.AddRange(crop.LinesAr);
+            doEn.AddRange(crop.LinesEn);
         }
 
         if (age > 14)

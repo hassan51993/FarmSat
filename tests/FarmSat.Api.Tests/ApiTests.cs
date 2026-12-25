@@ -195,4 +195,47 @@ public class ApiTests : IClassFixture<ApiTests.DemoApi>
         Assert.True(points[0].GetProperty("vhDb").GetDouble() < points[^1].GetProperty("vhDb").GetDouble());
         Assert.StartsWith("data:image/png;base64,", json.GetProperty("image").GetString());
     }
+
+    [Fact]
+    public async Task Crops_lists_the_eight_crops_with_their_sources()
+    {
+        var json = await _client.GetFromJsonAsync<JsonElement>("/api/crops");
+        var crops = json.GetProperty("crops").EnumerateArray().ToList();
+        Assert.Equal(["wheat", "maize", "berseem", "potato", "tomato", "citrus", "olive", "date-palm"], crops.Select(c => c.GetProperty("key").GetString()));
+        Assert.All(crops, c => Assert.Contains("FAO-56", c.GetProperty("source").GetString()));
+        Assert.True(crops.Single(c => c.GetProperty("key").GetString() == "olive").GetProperty("perennial").GetBoolean());
+    }
+
+    [Fact]
+    public async Task With_a_crop_the_verdict_trend_and_weather_go_by_the_crop()
+    {
+        string planted = DateTime.UtcNow.AddDays(-100).ToString("yyyy-MM-dd");
+        var body = new { lat = 30.4071, lon = 30.3908, radiusMeters = 280, crop = "wheat", planted };
+        var a = await (await _client.PostAsJsonAsync("/api/analyze", body)).Content.ReadFromJsonAsync<JsonElement>();
+        var crop = a.GetProperty("report").GetProperty("crop");
+        Assert.Equal("wheat", crop.GetProperty("key").GetString());
+        Assert.Contains(crop.GetProperty("status").GetString(), new[] { "normal", "above", "below", "far-below", "unknown" });
+        Assert.Contains(a.GetProperty("report").GetProperty("plain").GetProperty("doAr").EnumerateArray(), l => l.GetString()!.Contains("القمح"));
+
+        var t = await (await _client.PostAsJsonAsync("/api/trend", body)).Content.ReadFromJsonAsync<JsonElement>();
+        var expected = t.GetProperty("trend").GetProperty("expected");
+        Assert.True(expected.GetArrayLength() > 10);
+        Assert.True(expected[0].GetProperty("low").GetDouble() < expected[0].GetProperty("high").GetDouble());
+
+        var w = await (await _client.PostAsJsonAsync("/api/weather", body)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1.15, w.GetProperty("outlook").GetProperty("crop").GetProperty("kc").GetDouble());
+
+        var pdf = await _client.PostAsJsonAsync("/api/report", body);
+        Assert.Equal(HttpStatusCode.OK, pdf.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_crop_without_its_planting_date_is_a_clear_400()
+    {
+        var resp = await _client.PostAsJsonAsync("/api/analyze", new { lat = 30.4071, lon = 30.3908, radiusMeters = 280, crop = "maize" });
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        Assert.Contains("planting date", (await resp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString());
+        var tree = await _client.PostAsJsonAsync("/api/analyze", new { lat = 30.4071, lon = 30.3908, radiusMeters = 280, crop = "citrus" });
+        Assert.Equal(HttpStatusCode.OK, tree.StatusCode);
+    }
 }
