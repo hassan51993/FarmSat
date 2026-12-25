@@ -1,0 +1,13 @@
+# Experimental: can Sentinel-1 radar be read from Microsoft Planetary Computer with no account or key?
+# Runs only by hand, on a free runner, in about a minute.
+name: s1-probe
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/s1_probe.py
