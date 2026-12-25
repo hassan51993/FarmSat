@@ -7,7 +7,7 @@ import TrendChart, { type Metric } from './TrendChart';
 import CompareView from './CompareView';
 import SimpleResult, { type SinceLast } from './SimpleResult';
 import { fieldOf, loadFields, newId, sameField, storeFields, type SavedField } from './savedFields';
-import { analyze, compare as fetchCompare, downloadReport, trend as fetchTrend, weather as fetchWeather } from './api';
+import { analyze, compare as fetchCompare, downloadExport, downloadReport, trend as fetchTrend, weather as fetchWeather } from './api';
 import WeatherCard from './WeatherCard';
 import ZonesCard from './ZonesCard';
 import { cellAt, num, parseLatLon, pct, sinceLast } from './format';
@@ -30,6 +30,14 @@ export default function App() {
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [weather, setWeather] = useState<WeatherResponse | null>(null);
+  const [exportLoading, setExportLoading] = useState(false);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
   const [weatherError, setWeatherError] = useState<string | null>(null);
   const LAYERS: { key: LayerKey; label: string }[] = [
     { key: 'ndvi', label: 'NDVI' },
@@ -245,6 +253,18 @@ export default function App() {
     }
   }
 
+  async function runExport() {
+    setPdfError(null);
+    setExportLoading(true);
+    try {
+      await downloadExport(fieldRequest({ days: Number(days) || 45, maxCloud: (Number(maxCloud) || 20) / 100 }));
+    } catch (e) {
+      setPdfError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setExportLoading(false);
+    }
+  }
+
   function reset() {
     setResult(null);
     setWeather(null);
@@ -279,6 +299,7 @@ export default function App() {
           <button className="lang" data-testid="lang" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{t.language}</button>
           <p className="tagline">{t.tagline}</p>
           <p className="wip" data-testid="wip" dir="ltr">{t.wip}</p>
+          {!online && <p className="wip" data-testid="offline">{t.offline}</p>}
           <p className="view-toggle">
             <button className="link" data-testid="view" onClick={() => { setView(simple ? 'expert' : 'simple'); if (!simple) setMode((m) => (m === 'fields' ? 'coords' : m)); }}>
               {simple ? t.viewExpert : t.viewSimple}
@@ -476,7 +497,10 @@ export default function App() {
             <p className="attribution" dir="ltr">{r.attribution}</p>
             {weather && <WeatherCard data={weather} t={t} lang={lang} table />}
             {weatherError && <p className="hint" data-testid="weather-error">{weatherError}</p>}
-            <button data-testid="pdf" onClick={runPdf} disabled={pdfLoading}>{pdfLoading ? t.pdfLoading : t.pdf}</button>
+            <div className="tabs">
+              <button data-testid="pdf" onClick={runPdf} disabled={pdfLoading}>{pdfLoading ? t.pdfLoading : t.pdf}</button>
+              <button data-testid="export" onClick={runExport} disabled={exportLoading}>{exportLoading ? t.exportLoading : t.exportZip}</button>
+            </div>
             {pdfError && <p className="error" data-testid="pdf-error">{pdfError}</p>}
 
             <h2>{t.trendTitle}</h2>

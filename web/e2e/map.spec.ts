@@ -120,3 +120,18 @@ test('simple view: a traffic light, what to do, and a tap on the field explains 
   await page.getByText('Test pivot').click();
   await expect(page.getByTestId('since')).toBeVisible();
 });
+
+test('the page can be installed on a phone and opens without internet', async ({ page, context }) => {
+  await page.goto('/?lang=en');
+  const manifest = await page.request.get('/manifest.webmanifest');
+  expect(manifest.ok()).toBe(true);
+  expect(manifest.headers()['content-type']).toContain('application/manifest+json');
+  expect((await manifest.json()).icons.length).toBeGreaterThanOrEqual(2);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); // now the page is controlled by the service worker and saved
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByTestId('wip')).toBeVisible();
+  await expect(page.getByTestId('offline')).toBeVisible();
+  await context.setOffline(false);
+});

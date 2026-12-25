@@ -65,6 +65,18 @@ public class ApiTests : IClassFixture<ApiTests.DemoApi>
     }
 
     [Fact]
+    public async Task Export_is_a_zip_of_every_file()
+    {
+        var resp = await _client.PostAsJsonAsync("/api/export", new { lat = 30.4071, lon = 30.3908, radiusMeters = 280 });
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        Assert.Equal("application/zip", resp.Content.Headers.ContentType?.MediaType);
+        Assert.EndsWith(".zip", resp.Content.Headers.ContentDisposition?.FileName);
+        var bytes = await resp.Content.ReadAsByteArrayAsync();
+        Assert.Equal((byte)'P', bytes[0]);
+        Assert.Equal((byte)'K', bytes[1]);
+    }
+
+    [Fact]
     public async Task Analyze_drawn_polygon()
     {
         var geometry = new { type = "Polygon", coordinates = new[] { new[] { new[] { 30.387, 30.404 }, new[] { 30.394, 30.404 }, new[] { 30.394, 30.41 }, new[] { 30.387, 30.41 }, new[] { 30.387, 30.404 } } } };

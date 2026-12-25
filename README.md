@@ -34,6 +34,10 @@ agronomists and developers.
   and an honest note that it is a hint from satellite images, not an agronomist's advice. Tap any spot on the field
   to hear what it is, use the phone's location when standing in the field, save fields on the device, and see what
   changed since the last visit. Big buttons, Arabic first. The expert view keeps every index, one click away.
+- **On the phone like an app.** Add FarmSat to the home screen; the page opens without internet and shows your
+  saved fields (a new analysis still needs the internet).
+- **One zip with every file** from the page: `ndvi.tif` and `zones.tif` for QGIS or variable-rate tools, the
+  pictures, the report, `summary.csv` for a spreadsheet and the field outline as GeoJSON.
 - **Weak, middle and strong zones.** The field split into three zones by its own NDVI (three natural groups,
   smoothed into patches), with each zone's share and area in hectares and feddans, a plain line on where the weak
   zone is, and `zones.tif` (0 no data, 1 weak, 2 middle, 3 strong) for variable-rate tools.

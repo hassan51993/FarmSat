@@ -456,3 +456,33 @@ describe('management zones', () => {
     expect(screen.getByTestId('zone-strong').textContent).toContain('45%');
   });
 });
+
+describe('export', () => {
+  it('downloads every file in one zip from the expert view', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(response), { status: 200 }))
+      .mockResolvedValueOnce(new Response('PK', { status: 200, headers: { 'content-disposition': 'attachment; filename=farmsat-2026-12-21.zip' } }));
+    const createObjectURL = vi.fn(() => 'blob:zip');
+    Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<App />);
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('export')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('export'));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/export');
+    expect((click.mock.instances[0] as unknown as HTMLAnchorElement).download).toBe('farmsat-2026-12-21.zip');
+  });
+});
+
+describe('offline', () => {
+  it('says plainly that a new analysis needs the internet', async () => {
+    render(<App />);
+    expect(screen.queryByTestId('offline')).toBeNull();
+    fireEvent(window, new Event('offline'));
+    await waitFor(() => expect(screen.getByTestId('offline')).toBeTruthy());
+    fireEvent(window, new Event('online'));
+    await waitFor(() => expect(screen.queryByTestId('offline')).toBeNull());
+  });
+});

@@ -206,18 +206,74 @@ public static class ReportWriter
     public static void WriteFolder(AnalysisResult r, string folder)
     {
         Directory.CreateDirectory(folder);
-        File.WriteAllBytes(Path.Combine(folder, "truecolor.png"), r.TrueColorPng);
-        File.WriteAllBytes(Path.Combine(folder, "ndvi.png"), r.NdviPng);
-        File.WriteAllBytes(Path.Combine(folder, "savi.png"), r.SaviPng);
-        if (r.NdmiPng is not null) File.WriteAllBytes(Path.Combine(folder, "ndmi.png"), r.NdmiPng);
-        if (r.NdwiPng is not null) File.WriteAllBytes(Path.Combine(folder, "ndwi.png"), r.NdwiPng);
-        File.WriteAllBytes(Path.Combine(folder, "ndvi.tif"), NdviGeoTiff(r));
+        foreach (var (name, bytes) in Files(r))
+            File.WriteAllBytes(Path.Combine(folder, name), bytes);
+    }
+
+    /// <summary>Every output file of one analysis: pictures, GeoTIFFs for GIS tools, the report and a one-row CSV.</summary>
+    public static IEnumerable<(string Name, byte[] Bytes)> Files(AnalysisResult r)
+    {
+        yield return ("truecolor.png", r.TrueColorPng);
+        yield return ("ndvi.png", r.NdviPng);
+        yield return ("savi.png", r.SaviPng);
+        if (r.NdmiPng is not null) yield return ("ndmi.png", r.NdmiPng);
+        if (r.NdwiPng is not null) yield return ("ndwi.png", r.NdwiPng);
         var zones = ManagementZones.Build(r);
-        File.WriteAllBytes(Path.Combine(folder, "zones.png"), zones.Png);
-        File.WriteAllBytes(Path.Combine(folder, "zones.tif"), ZonesGeoTiff(r, zones));
-        File.WriteAllText(Path.Combine(folder, "report.json"), JsonSerializer.Serialize(ToJsonModel(r), Json));
-        File.WriteAllText(Path.Combine(folder, "report.md"), Markdown(r));
-        File.WriteAllText(Path.Combine(folder, "report.html"), Html(r));
+        yield return ("zones.png", zones.Png);
+        yield return ("ndvi.tif", NdviGeoTiff(r));
+        yield return ("zones.tif", ZonesGeoTiff(r, zones));
+        yield return ("report.json", Encoding.UTF8.GetBytes(JsonSerializer.Serialize(ToJsonModel(r), Json)));
+        yield return ("report.md", Encoding.UTF8.GetBytes(Markdown(r)));
+        yield return ("report.html", Encoding.UTF8.GetBytes(Html(r)));
+        yield return ("summary.csv", Encoding.UTF8.GetBytes(SummaryCsv(r, zones)));
+    }
+
+    /// <summary>All the files of one analysis in a zip, with the field outline as GeoJSON and a short read-me.</summary>
+    public static byte[] ExportZip(AnalysisResult r, Geo.Field field)
+    {
+        using var ms = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Add(string name, byte[] bytes)
+            {
+                var e = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.Optimal);
+                using var s = e.Open();
+                s.Write(bytes);
+            }
+            foreach (var (name, bytes) in Files(r)) Add(name, bytes);
+            var feature = new { type = "Feature", properties = new { name = r.FieldName }, geometry = field.ToGeoJsonGeometry() };
+            Add("field.geojson", Encoding.UTF8.GetBytes(JsonSerializer.Serialize(feature, Json)));
+            Add("README.txt", Encoding.UTF8.GetBytes(ExportReadme(r)));
+        }
+        return ms.ToArray();
+    }
+
+    private static string ExportReadme(AnalysisResult r) => $"""
+        FarmSat export for "{r.FieldName}", image {r.Scene.Id} of {r.Scene.Datetime:yyyy-MM-dd}.
+
+        ndvi.tif    NDVI as UInt16 in EPSG:3857: value = (NDVI + 1) * 10000, 0 = no data. Opens in QGIS.
+        zones.tif   Management zones as UInt16 in EPSG:3857: 0 no data, 1 weak, 2 middle, 3 strong.
+        *.png       The map layers (true colour, NDVI, SAVI, moisture, water, zones), north up.
+        summary.csv One row with the field's numbers, for a spreadsheet.
+        report.*    The full report as JSON, Markdown and HTML.
+        field.geojson  The field outline.
+
+        {Disclaimer}
+        {AttributionFor(r)}.
+        """;
+
+    public static string SummaryCsv(AnalysisResult r, ZonesResult zones)
+    {
+        double Share(string key) => r.Classes.FirstOrDefault(c => c.Key == key)?.Share ?? 0;
+        var plain = PlainVerdictBuilder.Build(r, DateOnly.FromDateTime(DateTime.UtcNow));
+        string Q(string s) => s.Contains(',') || s.Contains('"') ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
+        string N(double? v, string f = "0.###") => v is null ? "" : v.Value.ToString(f, CultureInfo.InvariantCulture);
+        var head = "name,area_ha,image_date,scene_id,cloud_over_field,ndvi_mean,ndvi_median,savi_mean,ndmi_mean,water_share,healthy_share,moderate_share,weak_share,bare_share,light,weak_zone_ha,middle_zone_ha,strong_zone_ha";
+        double? Zone(int id) => zones.Zones.FirstOrDefault(z => z.Id == id)?.AreaHectares;
+        var row = string.Join(',', Q(r.FieldName), N(r.AreaHectares, "0.##"), r.Scene.Datetime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Q(r.Scene.Id),
+            N(r.FieldCloudFraction), N(r.Ndvi.Mean), N(r.Ndvi.Median), N(r.Savi.Mean), N(r.Ndmi?.Mean), N(r.WaterShare),
+            N(Share("healthy")), N(Share("moderate")), N(Share("weak")), N(Share("bare")), plain.Light, N(Zone(1), "0.##"), N(Zone(2), "0.##"), N(Zone(3), "0.##"));
+        return head + "\n" + row + "\n";
     }
 
     /// <summary>

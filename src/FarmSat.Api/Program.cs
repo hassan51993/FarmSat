@@ -15,7 +15,17 @@ string defaultSource = Environment.GetEnvironmentVariable("FARMSAT_SOURCE") ?? "
 
 app.UseCors();
 app.UseDefaultFiles();
-app.UseStaticFiles();
+var contentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+contentTypes.Mappings[".webmanifest"] = "application/manifest+json";
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = contentTypes,
+    // The service worker must be checked for updates on every visit.
+    OnPrepareResponse = ctx =>
+    {
+        if (ctx.File.Name == "sw.js") ctx.Context.Response.Headers.CacheControl = "no-cache";
+    },
+});
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", version = "0.1.0-alpha", source = defaultSource, disclaimer = ReportWriter.Disclaimer }));
 
@@ -243,6 +253,30 @@ app.MapPost("/api/report", async (AnalyzeRequest req, HttpClient http, Cancellat
         TrendResult? trend = trendDays >= 30 ? await analyzer.TrendAsync(field, new TrendOptions { Days = trendDays }, ct) : null;
         string lang = req.Lang == "en" ? "en" : "ar";
         return Results.File(PdfReport.Render(r, trend, lang), "application/pdf", $"farmsat-report-{lang}.pdf");
+    }
+    catch (NoImageFoundException e)
+    {
+        return Results.NotFound(new { error = "no-image", message = e.Message });
+    }
+    catch (HttpRequestException e)
+    {
+        return Results.Problem(title: "Image source unreachable", detail: e.Message, statusCode: 502);
+    }
+});
+
+// Every file of one analysis in a zip: GeoTIFFs for QGIS and variable-rate tools, pictures, the report and a CSV.
+app.MapPost("/api/export", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
+{
+    if (FieldFrom(req, out var field) is { } bad) return bad;
+    string source = req.Source == "demo" ? "demo" : defaultSource;
+    try
+    {
+        var r = await FarmSatServices.CreateAnalyzer(source, http).AnalyzeAsync(field, new AnalysisOptions
+        {
+            Days = Math.Clamp(req.Days ?? 45, 5, 365),
+            MaxFieldCloud = Math.Clamp(req.MaxCloud ?? 0.2, 0, 1),
+        }, ct);
+        return Results.File(ReportWriter.ExportZip(r, field), "application/zip", $"farmsat-{r.Scene.Datetime:yyyy-MM-dd}.zip");
     }
     catch (NoImageFoundException e)
     {

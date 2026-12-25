@@ -66,6 +66,25 @@ export async function downloadReport(req: AnalyzeRequest, lang: 'ar' | 'en'): Pr
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** Every file of the analysis in one zip: GeoTIFFs for QGIS, pictures, the report and a CSV. */
+export async function downloadExport(req: AnalyzeRequest): Promise<void> {
+  const res = await fetch('/api/export', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+  if (!res.ok) throw new ApiError(await errorMessage(res));
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'farmsat-export.zip';
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 async function errorMessage(res: Response): Promise<string> {
   try {
     const body = await res.json();
