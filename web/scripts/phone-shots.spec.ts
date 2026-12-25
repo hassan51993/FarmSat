@@ -38,7 +38,7 @@ test('phone pictures of the new features', async ({ page, context }) => {
     }
   });
   await replay(page);
-  await page.goto('/#6/27.5/30.8');
+  await page.goto('/#8/30.3/30.6');
 
   await page.getByTestId('place-q').fill('الخطاطبة');
   await page.getByTestId('place-go').click();

@@ -146,7 +146,7 @@ test('FarmSat full demo video', async ({ page, context }) => {
   });
   await replay(page);
 
-  await page.goto('/#6/27.5/30.8');
+  await page.goto('/#8/30.3/30.6');
   await overlays(page);
   await page.waitForTimeout(1500);
   await card(page, 'intro',
