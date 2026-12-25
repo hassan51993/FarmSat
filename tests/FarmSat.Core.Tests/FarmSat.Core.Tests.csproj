@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\FarmSat.Core\FarmSat.Core.csproj" />
+    <ProjectReference Include="..\..\src\FarmSat.Pdf\FarmSat.Pdf.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />

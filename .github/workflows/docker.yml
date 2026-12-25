@@ -36,6 +36,9 @@ jobs:
             -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280}' | grep -q '"summary"'
           curl -fsS -X POST http://localhost:8080/api/trend -H 'content-type: application/json' \
             -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280}' | grep -q '"points"'
+          curl -fsS -o report.pdf -X POST http://localhost:8080/api/report -H 'content-type: application/json' \
+            -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"lang":"ar"}'
+          head -c 4 report.pdf | grep -q '%PDF'
       - if: always()
         run: |
           docker compose logs --tail 50

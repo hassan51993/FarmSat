@@ -3,6 +3,7 @@ using FarmSat.Core;
 using FarmSat.Core.Analysis;
 using FarmSat.Core.Geo;
 using FarmSat.Core.Reports;
+using FarmSat.Pdf;
 
 return await Cli.RunAsync(args);
 
@@ -17,6 +18,7 @@ static class Cli
       farmsat check --kml field.kml [options]
       farmsat check --lat 30.40 --lon 30.37 --radius 400 [options]
       farmsat trend --geojson field.geojson [--days 180] [--fail-on-alert] [options]
+      farmsat report --geojson field.geojson [--lang ar|en] [--trend-days 180] [options]
 
     Options:
       --out <folder>        Output folder (default: farmsat-output)
@@ -29,12 +31,14 @@ static class Cli
     check writes: truecolor.png, ndvi.png, savi.png, ndvi.tif, report.json, report.md, report.html
     trend writes: trend.json, trend.csv (one row per clear image) and prints any health alerts.
                   --fail-on-alert exits with code 5 when a warning or high alert fires (for cron jobs).
+    report writes: report.pdf (Arabic by default, --lang en for English) with the map, the numbers,
+                   the trend and the alerts, plus everything check writes. --trend-days 0 leaves the trend out.
     """;
 
     public static async Task<int> RunAsync(string[] args)
     {
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help") { Console.WriteLine(Help); return 0; }
-        if (args[0] is not ("check" or "trend")) { Console.Error.WriteLine($"Unknown command '{args[0]}'.\n\n{Help}"); return 2; }
+        if (args[0] is not ("check" or "trend" or "report")) { Console.Error.WriteLine($"Unknown command '{args[0]}'.\n\n{Help}"); return 2; }
 
         var opts = ParseOptions(args.Skip(1).ToArray());
         if (opts is null) return 2;
@@ -64,6 +68,20 @@ static class Cli
         {
             var result = await analyzer.AnalyzeAsync(field, analysisOptions);
             ReportWriter.WriteFolder(result, outDir);
+            if (args[0] == "report")
+            {
+                int trendDays = int.Parse(opts.GetValueOrDefault("trend-days", "180"), CultureInfo.InvariantCulture);
+                TrendResult? trend = null;
+                if (trendDays > 0)
+                {
+                    Console.WriteLine($"Reading the last {trendDays} days for the trend...");
+                    trend = await analyzer.TrendAsync(field, new TrendOptions { Days = trendDays, To = analysisOptions.To });
+                    ReportWriter.WriteTrend(trend, outDir);
+                }
+                string lang = opts.GetValueOrDefault("lang", "ar");
+                File.WriteAllBytes(Path.Combine(outDir, "report.pdf"), PdfReport.Render(result, trend, lang));
+                Console.WriteLine($"PDF report ({(lang == "en" ? "English" : "Arabic")}): {Path.GetFullPath(Path.Combine(outDir, "report.pdf"))}");
+            }
             Console.WriteLine();
             Console.WriteLine($"Image: {result.Scene.Datetime:yyyy-MM-dd} {result.Scene.Id} ({result.Scene.Source})");
             Console.WriteLine($"Cloud over field: {Pct.Of(result.FieldCloudFraction)}, clear pixels: {Pct.Of(result.ValidFraction)}");

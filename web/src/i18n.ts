@@ -43,6 +43,8 @@ const en = {
   noAlerts: 'No health alerts.',
   alerts: 'Alerts',
   classesY: { bare: 'bare', weak: 'weak', moderate: 'moderate', healthy: 'healthy' },
+  pdf: 'Download PDF report',
+  pdfLoading: 'Making the PDF… (can take a minute)',
   language: 'العربية',
 };
 
@@ -73,8 +75,8 @@ const ar: Dict = {
   imageDate: 'تاريخ الصورة',
   area: 'المساحة',
   cloudOverField: 'سحاب فوق الأرض',
-  ndviMean: 'NDVI متوسط',
-  saviMean: 'SAVI متوسط',
+  ndviMean: 'متوسط NDVI',
+  saviMean: 'متوسط SAVI',
   source: 'المصدر',
   legendLow: 'رمل',
   legendHigh: 'زرع كثيف',
@@ -91,6 +93,8 @@ const ar: Dict = {
   noAlerts: 'مفيش تنبيهات.',
   alerts: 'تنبيهات',
   classesY: { bare: 'مكشوف', weak: 'ضعيف', moderate: 'متوسط', healthy: 'كويس' },
+  pdf: 'نزّل التقرير PDF',
+  pdfLoading: 'بنعمل الـ PDF… (ممكن ياخد دقيقة)',
   language: 'English',
 };
 

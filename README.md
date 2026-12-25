@@ -40,8 +40,10 @@ agronomists and developers.
 - **Plain-language summary** in English and Arabic: how much of the field is planted, how much is weak, and where
   the weakest part is ("north-east").
 - **English and Arabic interface** (right to left), picked from the browser language, one click to switch.
-- **Reports and files:** `ndvi.tif` (GeoTIFF for QGIS), PNG layers, `report.json`, `report.md`, `report.html`,
-  `trend.csv`.
+- **PDF report in Arabic or English:** the map, the numbers, the health classes, the trend and the alerts,
+  one click from the page or `farmsat report`. Arabic is shaped and laid out right to left.
+- **Files for other tools:** `ndvi.tif` (GeoTIFF for QGIS), PNG layers, `report.json`, `report.md`,
+  `report.html`, `trend.csv`.
 - **Works offline** with built-in demo data, for trying it out and for tests.
 
 | NDVI | SAVI | Over time | Arabic |
@@ -76,6 +78,7 @@ dotnet run --project src/FarmSat.Cli -- check --lat 30.4071 --lon 30.3908 --radi
 dotnet run --project src/FarmSat.Cli -- check --geojson samples/sample-pivot.geojson --out out
 dotnet run --project src/FarmSat.Cli -- check --kml my-field.kml --days 60 --max-cloud 0.3
 dotnet run --project src/FarmSat.Cli -- trend --geojson samples/sample-pivot.geojson --days 180 --fail-on-alert
+dotnet run --project src/FarmSat.Cli -- report --geojson samples/sample-pivot.geojson --lang ar   # report.pdf
 ```
 
 `--source auto` (default: Earth Search, then the public AWS bucket), `earth-search`, `aws-bucket` or `demo`.
@@ -87,6 +90,8 @@ curl -X POST localhost:5080/api/analyze -H 'content-type: application/json' \
   -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280}'      # or {"geometry": <GeoJSON Polygon>}
 curl -X POST localhost:5080/api/trend -H 'content-type: application/json' \
   -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"days":180}'
+curl -X POST localhost:5080/api/report -H 'content-type: application/json' -o report.pdf \
+  -d '{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"lang":"en"}'
 ```
 
 ### Your own field
@@ -110,6 +115,8 @@ name the file `farms.local.geojson` or `*.local.kml`; `.gitignore` already skips
 | The same data in the public [`sentinel-cogs`](https://registry.opendata.aws/sentinel-2-l2a-cogs/) AWS bucket | 10 m | No | Used when the API is down |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) tiles | | No | Base map |
 
+The PDF uses the IBM Plex Sans Arabic font under the [SIL Open Font License](src/FarmSat.Pdf/Fonts/OFL.txt).
+
 Images are under the [Copernicus Sentinel data licence](https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice):
 use, change and share with attribution. Every output carries **"Contains modified Copernicus Sentinel data [year]"**.
 
@@ -124,13 +131,14 @@ use, change and share with attribution. Every output carries **"Contains modifie
 
 ## Roadmap
 
-Done in 0.1: map, NDVI and SAVI, cloud-aware image choice, trend over time, alerts, English and Arabic.
+Done in 0.1: map, NDVI and SAVI, cloud-aware image choice, trend over time, alerts, PDF report,
+English and Arabic.
 
 Next:
 
-1. Arabic and English PDF report with the map, the trend and the numbers.
-2. More indices: NDMI (moisture) and NDWI (water).
-3. Compare two dates side by side.
+1. More indices: NDMI (moisture) and NDWI (water).
+2. Compare two dates side by side.
+3. Several fields at once, from one GeoJSON file.
 
 **Good first issues** (small, well defined, no satellite knowledge needed):
 
@@ -147,7 +155,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```
 src/FarmSat.Core    geometry, UTM/MGRS, COG reader, STAC sources, NDVI/SAVI, trend, alerts, reports
-src/FarmSat.Cli     farmsat check | trend
+src/FarmSat.Pdf     PDF report (SkiaSharp + HarfBuzz, IBM Plex Sans Arabic, OFL)
+src/FarmSat.Cli     farmsat check | trend | report
 src/FarmSat.Api     ASP.NET Core minimal API, serves the web page
 web/                React + Vite + Leaflet + Leaflet-Geoman
 tests/              xUnit (core and API); web: Vitest and Playwright

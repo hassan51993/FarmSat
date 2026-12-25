@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import MapView, { type Overlay } from './MapView';
 import Legend from './Legend';
 import TrendChart from './TrendChart';
-import { analyze, trend as fetchTrend } from './api';
+import { analyze, downloadReport, trend as fetchTrend } from './api';
 import { num, parseLatLon, pct } from './format';
 import { dictionaries, initialLang, saveLang, type Lang } from './i18n';
 import type { AnalyzeRequest, AnalyzeResponse, Geometry, LayerKey, Trend } from './types';
@@ -35,6 +35,8 @@ export default function App() {
   const [trend, setTrend] = useState<Trend | null>(null);
   const [trendLoading, setTrendLoading] = useState(false);
   const [trendError, setTrendError] = useState<string | null>(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   const point = parseLatLon(latlon);
   const radiusM = Number(radius);
@@ -87,6 +89,18 @@ export default function App() {
       setTrendError(e instanceof Error ? e.message : String(e));
     } finally {
       setTrendLoading(false);
+    }
+  }
+
+  async function runPdf() {
+    setPdfError(null);
+    setPdfLoading(true);
+    try {
+      await downloadReport(fieldRequest({ days: Number(days) || 45, maxCloud: (Number(maxCloud) || 20) / 100 }), lang);
+    } catch (e) {
+      setPdfError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPdfLoading(false);
     }
   }
 
@@ -220,6 +234,8 @@ export default function App() {
             </table>
             {r.warnings.map((w) => <p className="warn" key={w} dir="ltr">{w}</p>)}
             <p className="attribution" dir="ltr">{r.attribution}</p>
+            <button data-testid="pdf" onClick={runPdf} disabled={pdfLoading}>{pdfLoading ? t.pdfLoading : t.pdf}</button>
+            {pdfError && <p className="error" data-testid="pdf-error">{pdfError}</p>}
 
             <h2>{t.trendTitle}</h2>
             {!trend && (

@@ -17,6 +17,11 @@ test('coordinates in, health overlay on the map', async ({ page }) => {
   await page.getByTestId('layer-savi').click();
   await expect(page.locator('img.farmsat-overlay')).toHaveCount(1);
 
+  // The printable report downloads as a PDF.
+  const download = page.waitForEvent('download');
+  await page.getByTestId('pdf').click();
+  expect((await download).suggestedFilename()).toBe('farmsat-report-en.pdf');
+
   // Health over time: the demo crop grows, and a weak patch in the newest image raises an alert.
   await page.getByTestId('trend').click();
   await expect(page.getByTestId('trend-chart')).toBeVisible();

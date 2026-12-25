@@ -3,6 +3,7 @@ using FarmSat.Core;
 using FarmSat.Core.Analysis;
 using FarmSat.Core.Geo;
 using FarmSat.Core.Reports;
+using FarmSat.Pdf;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton(_ => FarmSatServices.CreateHttpClient());
@@ -80,6 +81,34 @@ app.MapPost("/api/trend", async (AnalyzeRequest req, HttpClient http, Cancellati
     }
 });
 
+// A printable report: the latest image, and the trend unless trendDays is 0. Arabic by default, lang=en for English.
+app.MapPost("/api/report", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
+{
+    if (FieldFrom(req, out var field) is { } bad) return bad;
+    string source = req.Source == "demo" ? "demo" : defaultSource;
+    var analyzer = FarmSatServices.CreateAnalyzer(source, http);
+    try
+    {
+        var r = await analyzer.AnalyzeAsync(field, new AnalysisOptions
+        {
+            Days = Math.Clamp(req.Days ?? 45, 5, 365),
+            MaxFieldCloud = Math.Clamp(req.MaxCloud ?? 0.2, 0, 1),
+        }, ct);
+        int trendDays = Math.Clamp(req.TrendDays ?? 180, 0, 400);
+        TrendResult? trend = trendDays >= 30 ? await analyzer.TrendAsync(field, new TrendOptions { Days = trendDays }, ct) : null;
+        string lang = req.Lang == "en" ? "en" : "ar";
+        return Results.File(PdfReport.Render(r, trend, lang), "application/pdf", $"farmsat-report-{lang}.pdf");
+    }
+    catch (NoImageFoundException e)
+    {
+        return Results.NotFound(new { error = "no-image", message = e.Message });
+    }
+    catch (HttpRequestException e)
+    {
+        return Results.Problem(title: "Image source unreachable", detail: e.Message, statusCode: 502);
+    }
+});
+
 app.MapFallbackToFile("index.html");
 app.Run();
 
@@ -95,7 +124,8 @@ static IResult? FieldFrom(AnalyzeRequest req, out Field field)
     return area > 10_000 ? Results.BadRequest(new { error = "field", message = $"The field is {area:0} ha. The limit is 10,000 ha." }) : null;
 }
 
-public sealed record AnalyzeRequest(JsonElement? Geometry, double? Lat, double? Lon, double? RadiusMeters, int? Days, double? MaxCloud, string? Source, string? Name)
+public sealed record AnalyzeRequest(JsonElement? Geometry, double? Lat, double? Lon, double? RadiusMeters, int? Days, double? MaxCloud, string? Source, string? Name,
+    string? Lang = null, int? TrendDays = null)
 {
     public Field ToField()
     {

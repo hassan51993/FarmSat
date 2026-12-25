@@ -9,5 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\FarmSat.Core\FarmSat.Core.csproj" />
+    <ProjectReference Include="..\FarmSat.Pdf\FarmSat.Pdf.csproj" />
   </ItemGroup>
 </Project>

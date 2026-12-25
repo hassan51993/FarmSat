@@ -58,6 +58,19 @@ public class ApiTests : IClassFixture<ApiTests.DemoApi>
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/analyze", new { lat = 30.4, lon = 30.39, radiusMeters = 19000 })).StatusCode);
     }
 
+    [Theory]
+    [InlineData("ar")]
+    [InlineData("en")]
+    public async Task Report_returns_a_pdf(string lang)
+    {
+        var resp = await _client.PostAsJsonAsync("/api/report", new { lat = 30.4071, lon = 30.3908, radiusMeters = 280, lang, trendDays = 90 });
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        Assert.Equal("application/pdf", resp.Content.Headers.ContentType?.MediaType);
+        Assert.Equal($"farmsat-report-{lang}.pdf", resp.Content.Headers.ContentDisposition?.FileName);
+        var bytes = await resp.Content.ReadAsByteArrayAsync();
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
+    }
+
     [Fact]
     public async Task Trend_returns_points_oldest_first_and_alerts()
     {
