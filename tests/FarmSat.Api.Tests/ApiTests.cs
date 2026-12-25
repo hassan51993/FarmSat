@@ -50,6 +50,19 @@ public class ApiTests : IClassFixture<ApiTests.DemoApi>
     }
 
     [Fact]
+    public async Task Weather_gives_the_week_in_plain_words()
+    {
+        var resp = await _client.PostAsJsonAsync("/api/weather", new { lat = 30.4071, lon = 30.3908, radiusMeters = 280 });
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("demo", json.GetProperty("source").GetString());
+        Assert.Equal(14, json.GetProperty("days").GetArrayLength());
+        var o = json.GetProperty("outlook");
+        Assert.NotEmpty(o.GetProperty("linesAr").EnumerateArray());
+        Assert.True(o.GetProperty("waterM3PerFeddanPerDay").GetDouble() > 0);
+    }
+
+    [Fact]
     public async Task Analyze_drawn_polygon()
     {
         var geometry = new { type = "Polygon", coordinates = new[] { new[] { new[] { 30.387, 30.404 }, new[] { 30.394, 30.404 }, new[] { 30.394, 30.41 }, new[] { 30.387, 30.41 }, new[] { 30.387, 30.404 } } } };

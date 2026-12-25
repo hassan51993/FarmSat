@@ -107,3 +107,8 @@ table.fields .swatch { display: inline-block; width: 9px; height: 9px; border-ra
 .save-row { display: flex; gap: 8px; align-items: end; margin-top: 12px; }
 .save-row label { flex: 1; }
 .leaflet-popup-content { font-size: 15px; line-height: 1.45; }
+.weather { border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px 8px; margin-top: 14px; background: #f7fbff; }
+.weather h2 { font-size: 17px; margin: 8px 0 4px; }
+.weather ul { margin: 4px 0; padding-inline-start: 20px; line-height: 1.5; }
+.simple .weather ul { font-size: 16px; }
+.weather table th { text-align: start; font-weight: 600; color: var(--muted); font-size: 12px; }

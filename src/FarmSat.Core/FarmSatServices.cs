@@ -39,6 +39,10 @@ public static class FarmSatServices
         return new Radar.RadarAnalyzer(source, readers);
     }
 
+    /// <summary>Weather at the field: "demo" for made-up days, anything else for Open-Meteo (free, no key).</summary>
+    public static Weather.WeatherService CreateWeather(string sourceName, HttpClient http) =>
+        new(sourceName == "demo" ? new Weather.DemoWeatherSource() : new Weather.OpenMeteoWeatherSource(http));
+
     public static FieldAnalyzer CreateAnalyzer(string sourceName, HttpClient http)
     {
         var readers = new RangeReaderFactory(http);

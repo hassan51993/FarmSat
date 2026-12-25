@@ -7,10 +7,11 @@ import TrendChart, { type Metric } from './TrendChart';
 import CompareView from './CompareView';
 import SimpleResult, { type SinceLast } from './SimpleResult';
 import { fieldOf, loadFields, newId, sameField, storeFields, type SavedField } from './savedFields';
-import { analyze, compare as fetchCompare, downloadReport, trend as fetchTrend } from './api';
+import { analyze, compare as fetchCompare, downloadReport, trend as fetchTrend, weather as fetchWeather } from './api';
+import WeatherCard from './WeatherCard';
 import { cellAt, num, parseLatLon, pct, sinceLast } from './format';
 import { dictionaries, initialLang, initialView, saveLang, saveView, type Lang, type View } from './i18n';
-import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, Geometry, LayerKey, RadarResponse, Trend } from './types';
+import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, Geometry, LayerKey, RadarResponse, Trend, WeatherResponse } from './types';
 
 const SAMPLE = { latlon: '30.4071, 30.3908', radius: '280' };
 
@@ -27,6 +28,8 @@ export default function App() {
   const [since, setSince] = useState<SinceLast>(null);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
+  const [weather, setWeather] = useState<WeatherResponse | null>(null);
+  const [weatherError, setWeatherError] = useState<string | null>(null);
   const LAYERS: { key: LayerKey; label: string }[] = [
     { key: 'ndvi', label: 'NDVI' },
     { key: 'savi', label: 'SAVI' },
@@ -99,6 +102,8 @@ export default function App() {
     setError(null);
     setSince(null);
     setSaveMsg(null);
+    setWeather(null);
+    setWeatherError(null);
     setLoading(true);
     setTrend(null);
     setTrendError(null);
@@ -110,6 +115,8 @@ export default function App() {
       const res = await analyze(req);
       setResult(res);
       remember(req, res);
+      // The weather does not hold up the result: it comes in on its own, and a failure only hides it.
+      fetchWeather(req).then(setWeather, () => setWeatherError(t.weatherError));
       // Start the comparison at the image just found and about three months before it.
       const shot = new Date(res.report.scene.datetime.slice(0, 10) + 'T00:00:00Z');
       setAfterDate(shot.toISOString().slice(0, 10));
@@ -238,6 +245,8 @@ export default function App() {
 
   function reset() {
     setResult(null);
+    setWeather(null);
+    setWeatherError(null);
     setError(null);
     setTrend(null);
     setTrendError(null);
@@ -364,6 +373,8 @@ export default function App() {
         {r && mode !== 'fields' && simple && (
           <section className="result" data-testid="result">
             {r.plain && <SimpleResult plain={r.plain} imageDate={r.scene.datetime.slice(0, 10)} since={since} t={t} lang={lang} />}
+            {weather && <WeatherCard data={weather} t={t} lang={lang} table={false} />}
+            {weatherError && <p className="hint" data-testid="weather-error">{weatherError}</p>}
             <div className="save-row">
               <label>
                 {t.saveName}
@@ -451,6 +462,8 @@ export default function App() {
             </table>
             {r.warnings.map((w) => <p className="warn" key={w} dir="ltr">{w}</p>)}
             <p className="attribution" dir="ltr">{r.attribution}</p>
+            {weather && <WeatherCard data={weather} t={t} lang={lang} table />}
+            {weatherError && <p className="hint" data-testid="weather-error">{weatherError}</p>}
             <button data-testid="pdf" onClick={runPdf} disabled={pdfLoading}>{pdfLoading ? t.pdfLoading : t.pdf}</button>
             {pdfError && <p className="error" data-testid="pdf-error">{pdfError}</p>}
 

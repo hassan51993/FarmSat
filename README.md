@@ -34,6 +34,9 @@ agronomists and developers.
   and an honest note that it is a hint from satellite images, not an agronomist's advice. Tap any spot on the field
   to hear what it is, use the phone's location when standing in the field, save fields on the device, and see what
   changed since the last visit. Big buttons, Arabic first. The expert view keeps every index, one click away.
+- **Weather at the field this week**, from Open-Meteo (free, no key): rain, strong heat, cold nights and strong
+  wind ahead, in plain words, and how much water the weather will draw (FAO-56 reference evapotranspiration, ET0),
+  as millimetres a day and cubic metres per feddan or hectare a day. `farmsat weather` does the same from the command line.
 - **NDVI, SAVI and NDMI layers** on a Leaflet map, with a legend, an opacity slider and a true-colour layer.
   SAVI reads better on bright desert soil and sparse planting; NDMI (moisture) shows which parts of a field are
   dry, from the short-wave infrared band.
@@ -144,6 +147,7 @@ name the file `farms.local.geojson` or `*.local.kml`; `.gitignore` already skips
 | Sentinel-2 L2A via [Earth Search](https://github.com/Element84/earth-search) | 10 m | No | Free, no service guarantee |
 | The same data in the public [`sentinel-cogs`](https://registry.opendata.aws/sentinel-2-l2a-cogs/) AWS bucket | 10 m | No | Used when the API is down |
 | Sentinel-1 GRD via [Microsoft Planetary Computer](https://planetarycomputer.microsoft.com/dataset/sentinel-1-grd) | 10 m | No (a short-lived read token, given to anyone) | Experimental radar layer |
+| Weather from [Open-Meteo](https://open-meteo.com/) | about 10 km | No | Free for non-commercial use, [CC BY 4.0](https://open-meteo.com/en/license) |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) tiles | | No | Base map |
 
 The PDF uses the IBM Plex Sans Arabic font under the [SIL Open Font License](src/FarmSat.Pdf/Fonts/OFL.txt).
@@ -154,6 +158,8 @@ use, change and share with attribution. Every output carries **"Contains modifie
 ## Limits (please read)
 
 - 10 m pixels: single young trees and planting pits are too small to see.
+- The simple view's light and advice are hints from images, not an agronomist's advice. The water figure from ET0 is
+  for a crop covering the whole field; young or sparse crops need less, and the crop type changes it.
 - NDVI and SAVI are indicators, not a diagnosis. Dust, haze and thin cloud lower them. A drop can be harvest.
 - The health classes (bare < 0.15, weak < 0.30, moderate < 0.50, healthy ≥ 0.50 NDVI) are tuned roughly for
   irrigated desert land and will change.

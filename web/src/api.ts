@@ -1,4 +1,4 @@
-import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, FieldsRequest, FieldsResponse, RadarResponse, Trend } from './types';
+import type { AnalyzeRequest, AnalyzeResponse, CompareResponse, FieldsRequest, FieldsResponse, RadarResponse, Trend, WeatherResponse } from './types';
 
 export class ApiError extends Error {}
 
@@ -18,6 +18,11 @@ export async function compare(req: AnalyzeRequest, before: string, after: string
 /** Experimental: Sentinel-1 radar backscatter over time, which sees through cloud. */
 export async function radar(req: AnalyzeRequest & { days?: number }, signal?: AbortSignal): Promise<RadarResponse> {
   return post<RadarResponse>('/api/radar', req, signal);
+}
+
+/** The week's weather at the field, from Open-Meteo (free, no key). */
+export async function weather(req: AnalyzeRequest, signal?: AbortSignal): Promise<WeatherResponse> {
+  return post<WeatherResponse>('/api/weather', req, signal);
 }
 
 /** Several fields at once, ranked so the one that needs a look comes first. */

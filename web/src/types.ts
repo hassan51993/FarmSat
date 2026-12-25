@@ -130,3 +130,16 @@ export type Trend = {
   alerts: HealthAlert[];
   warnings: string[];
 };
+
+export type WeatherDay = { date: string; tMaxC: number; tMinC: number; rainMm: number; et0Mm: number | null; windMaxKmh: number; forecast: boolean };
+
+export type WeatherResponse = {
+  lat: number; lon: number; source: string; attribution: string;
+  days: WeatherDay[];
+  outlook: {
+    rainPast7Mm: number; rainNext7Mm: number; et0Next7PerDayMm: number;
+    waterM3PerFeddanPerDay: number; waterM3PerHectarePerDay: number;
+    heatDays: string[]; coldDays: string[]; windyDays: string[];
+    linesAr: string[]; linesEn: string[];
+  };
+};

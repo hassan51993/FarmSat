@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
+import * as api from './api';
+
+// The weather comes in on its own after every analysis; it is stubbed here so the fetch mocks stay in order.
+vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<typeof import('./api')>()), weather: vi.fn() }));
 import type { AnalyzeResponse } from './types';
 
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -29,7 +33,10 @@ const response: AnalyzeResponse = {
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
 // Most tests here are about the expert view; the simple view has its own tests at the end.
-beforeEach(() => localStorage.setItem('farmsat.view', 'expert'));
+beforeEach(() => {
+  localStorage.setItem('farmsat.view', 'expert');
+  vi.mocked(api.weather).mockRejectedValue(new Error('offline'));
+});
 
 const trendResponse = {
   trend: {
@@ -375,5 +382,45 @@ describe('simple view for land owners', () => {
     render(<App />);
     fireEvent.click(screen.getByTestId('gps'));
     expect(screen.getByTestId('gps-error').textContent).toContain('location');
+  });
+});
+
+describe('weather at the field', () => {
+  const week = {
+    lat: 30.4, lon: 30.39, source: 'demo', attribution: 'Weather data by Open-Meteo.com (CC BY 4.0)',
+    days: [
+      { date: '2026-12-25', tMaxC: 22, tMinC: 10, rainMm: 0, et0Mm: 3.2, windMaxKmh: 15, forecast: false },
+      { date: '2026-12-26', tMaxC: 39, tMinC: 14, rainMm: 7.8, et0Mm: 6.2, windMaxKmh: 51, forecast: true },
+    ],
+    outlook: {
+      rainPast7Mm: 0, rainNext7Mm: 7.8, et0Next7PerDayMm: 6.2, waterM3PerFeddanPerDay: 26, waterM3PerHectarePerDay: 62,
+      heatDays: ['2026-12-26'], coldDays: [], windyDays: ['2026-12-26'],
+      linesAr: ['متوقع مطر حوالي 7.8 مم الأسبوع الجاي.'], linesEn: ['About 7.8 mm of rain is forecast this week.'],
+    },
+  };
+
+  it('shows the week in plain words in the simple view, and a table in the expert view', async () => {
+    vi.mocked(api.weather).mockResolvedValue(week);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(response), { status: 200 }));
+    localStorage.setItem('farmsat.view', 'simple');
+    render(<App />);
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('weather')).toBeTruthy());
+    expect(screen.getByTestId('weather-lines').textContent).toContain('7.8 mm of rain');
+    expect(screen.queryByTestId('weather-table')).toBeNull();
+    expect(vi.mocked(api.weather).mock.calls[0][0]).toMatchObject({ lat: 30.4071, lon: 30.3908, radiusMeters: 280 });
+
+    fireEvent.click(screen.getByTestId('view'));
+    expect(screen.getByTestId('weather-table').textContent).toContain('39°');
+  });
+
+  it('keeps the result when the weather cannot be fetched', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(response), { status: 200 }));
+    render(<App />);
+    fireEvent.click(screen.getByTestId('sample'));
+    fireEvent.click(screen.getByTestId('analyze'));
+    await waitFor(() => expect(screen.getByTestId('weather-error')).toBeTruthy());
+    expect(screen.getByTestId('summary')).toBeTruthy();
   });
 });

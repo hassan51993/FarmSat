@@ -22,6 +22,7 @@ static class Cli
       farmsat compare --geojson field.geojson --before 2026-09-01 --after 2026-12-01 [options]
       farmsat radar --geojson field.geojson [--days 90] [--source planetary|demo]   (experimental, Sentinel-1)
       farmsat fields --geojson farm.geojson [--lang ar|en] [options]     (a FeatureCollection, or a KML with several Placemarks)
+      farmsat weather --lat 30.40 --lon 30.37 [--source open-meteo|demo] [--lang ar|en]   (rain, heat and water need this week)
 
     Options:
       --out <folder>        Output folder (default: farmsat-output)
@@ -38,6 +39,8 @@ static class Cli
                    the trend and the alerts, plus everything check writes. --trend-days 0 leaves the trend out.
     radar writes: radar.csv and radar.json (VV and VH backscatter in dB per pass, one orbit) and radar-vh.png.
                   Experimental: Sentinel-1 radar from Microsoft Planetary Computer, which sees through cloud.
+    weather writes: weather.json (the last 7 days and the next 7) and prints the week in plain words.
+                    Free weather from Open-Meteo, no account or key.
     fields writes: fields.csv and fields.json (every field, the one that needs a look first), fields-report.pdf
                    (a ranked table, then one page per field) and a folder per field like check.
     compare writes: before/ and after/ (each like check), change.png (red = NDVI fell, blue = rose)
@@ -47,7 +50,7 @@ static class Cli
     public static async Task<int> RunAsync(string[] args)
     {
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help") { Console.WriteLine(Help); return 0; }
-        if (args[0] is not ("check" or "trend" or "report" or "compare" or "fields" or "radar")) { Console.Error.WriteLine($"Unknown command '{args[0]}'.\n\n{Help}"); return 2; }
+        if (args[0] is not ("check" or "trend" or "report" or "compare" or "fields" or "radar" or "weather")) { Console.Error.WriteLine($"Unknown command '{args[0]}'.\n\n{Help}"); return 2; }
 
         var opts = ParseOptions(args.Skip(1).ToArray());
         if (opts is null) return 2;
@@ -66,6 +69,7 @@ static class Cli
         if (args[0] == "trend") return await TrendAsync(field, source, opts);
         if (args[0] == "compare") return await CompareAsync(field, source, opts);
         if (args[0] == "radar") return await RadarAsync(field, opts);
+        if (args[0] == "weather") return await WeatherAsync(field, opts);
         var analysisOptions = new AnalysisOptions
         {
             Days = int.Parse(opts.GetValueOrDefault("days", "45"), CultureInfo.InvariantCulture),
@@ -115,6 +119,34 @@ static class Cli
             return 3;
         }
         catch (HttpRequestException e)
+        {
+            Console.Error.WriteLine($"Network problem: {e.Message}");
+            return 4;
+        }
+    }
+
+    private static async Task<int> WeatherAsync(Field field, Dictionary<string, string> opts)
+    {
+        string source = opts.GetValueOrDefault("source", "open-meteo");
+        bool ar = opts.GetValueOrDefault("lang", "en") == "ar";
+        string outDir = opts.GetValueOrDefault("out", "farmsat-output");
+        using var http = FarmSatServices.CreateHttpClient();
+        try
+        {
+            var today = opts.TryGetValue("to", out var to) ? DateOnly.Parse(to, CultureInfo.InvariantCulture) : DateOnly.FromDateTime(DateTime.UtcNow);
+            var w = await FarmSatServices.CreateWeather(source, http).GetAsync(field.Center.Lat, field.Center.Lon, today);
+            Directory.CreateDirectory(outDir);
+            File.WriteAllText(Path.Combine(outDir, "weather.json"), System.Text.Json.JsonSerializer.Serialize(w, ReportWriter.Json));
+            Console.WriteLine($"Weather at {w.Lat:0.####}, {w.Lon:0.####} ({w.Source}):");
+            Console.WriteLine($"{"Date",-10}  {"Max",5}  {"Min",5}  {"Rain",5}  {"ET0",4}  {"Wind",4}");
+            foreach (var d in w.Days)
+                Console.WriteLine($"{d.Date:yyyy-MM-dd}  {d.TMaxC,5:0.0}  {d.TMinC,5:0.0}  {d.RainMm,5:0.0}  {d.Et0Mm,4:0.0}  {d.WindMaxKmh,4:0}{(d.Forecast ? "  forecast" : "")}");
+            Console.WriteLine();
+            foreach (var line in ar ? w.Outlook.LinesAr : w.Outlook.LinesEn) Console.WriteLine("- " + line);
+            Console.WriteLine($"\nWrote {Path.GetFullPath(outDir)} (weather.json). {w.Attribution.TrimEnd('.')}.");
+            return 0;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException)
         {
             Console.Error.WriteLine($"Network problem: {e.Message}");
             return 4;

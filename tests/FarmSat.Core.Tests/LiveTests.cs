@@ -24,4 +24,17 @@ public class LiveTests
         Assert.True(r.Ndvi.Median > 0.4, $"NDVI median {r.Ndvi.Median}");
         Assert.True(r.ValidFraction > 0.8);
     }
+
+    [Fact]
+    [Trait("Category", "Live")]
+    public async Task Open_meteo_answers_with_no_key()
+    {
+        if (!Enabled) return;
+        using var http = FarmSatServices.CreateHttpClient();
+        var w = await FarmSatServices.CreateWeather("open-meteo", http).GetAsync(Samples.PivotCenter.Lat, Samples.PivotCenter.Lon, DateOnly.FromDateTime(DateTime.UtcNow));
+        Assert.InRange(w.Days.Count, 10, 16);
+        Assert.Contains(w.Days, d => d.Forecast);
+        Assert.Contains(w.Days, d => d.Et0Mm > 0);
+        Assert.NotEmpty(w.Outlook.LinesAr);
+    }
 }

@@ -84,6 +84,22 @@ app.MapPost("/api/trend", async (AnalyzeRequest req, HttpClient http, Cancellati
     }
 });
 
+// Weather at the field from Open-Meteo (free, no key): rain, heat, cold and wind for the week, and the water the weather draws.
+app.MapPost("/api/weather", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
+{
+    if (FieldFrom(req, out var field) is { } bad) return bad;
+    string source = req.Source == "demo" || defaultSource == "demo" ? "demo" : "open-meteo";
+    try
+    {
+        var w = await FarmSatServices.CreateWeather(source, http).GetAsync(field.Center.Lat, field.Center.Lon, DateOnly.FromDateTime(DateTime.UtcNow), ct);
+        return Results.Ok(w);
+    }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException)
+    {
+        return Results.Problem(title: "Weather source unreachable", detail: e.Message, statusCode: 502);
+    }
+});
+
 // Experimental: Sentinel-1 radar for cloudy weeks, from Microsoft Planetary Computer (no account, no key).
 app.MapPost("/api/radar", async (AnalyzeRequest req, HttpClient http, CancellationToken ct) =>
 {
