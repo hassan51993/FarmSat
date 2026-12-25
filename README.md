@@ -13,6 +13,7 @@ Free data only: no account, no API key, no paid imagery. [العربي](README.a
 
 - **Map first:** a web page with a Leaflet map. Draw the field or enter `lat, lon` and a radius, press
   *Analyze*, and the health layer appears on the map (green to red), with a legend and an opacity slider.
+  Open the page as `/#16/30.4071/30.3908` (zoom/lat/lon) to start zoomed in on a spot before drawing.
 - **Finds the image:** searches the last 45 days (configurable), skips scenes that are cloudy *over your field*
   (using the Sentinel-2 scene classification layer), and picks the newest clear one.
 - **Two indices:** NDVI, and SAVI, which reads better on bright desert soil and sparse planting.

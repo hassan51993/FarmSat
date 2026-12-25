@@ -19,7 +19,8 @@ test('coordinates in, health overlay on the map', async ({ page }) => {
 });
 
 test('draw a field on the map, then analyze it', async ({ page }) => {
-  await page.goto('/');
+  // Start zoomed in on the public sample field, so the drawn shape is field-sized (a few hectares).
+  await page.goto('/#16/30.4071/30.3908');
   await page.getByRole('button', { name: 'ارسم على الخريطة' }).click();
   await page.getByTestId('draw').click();
 

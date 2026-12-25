@@ -4,6 +4,7 @@ import '@geoman-io/leaflet-geoman-free';
 import 'leaflet/dist/leaflet.css';
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css';
 import type { Geometry } from './types';
+import { parseViewHash } from './format';
 
 export type Overlay = { url: string; bounds: [[number, number], [number, number]]; opacity: number };
 
@@ -27,7 +28,8 @@ export default function MapView({ field, circle, overlay, drawing, onDrawn }: Pr
 
   useEffect(() => {
     if (!host.current || map.current) return;
-    const m = L.map(host.current, { zoomControl: true }).setView(EGYPT, 6);
+    const start = parseViewHash(window.location.hash);
+    const m = L.map(host.current, { zoomControl: true }).setView(start ? [start.lat, start.lon] : EGYPT, start ? start.zoom : 6);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors',
