@@ -1,0 +1,61 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+
+// A cluster of centre pivots on the Cairo–Alexandria desert road, Egypt: public imagery, nobody's private data.
+const FIELD = { latlon: '30.4016, 30.3978', radius: '1300' };
+const OUT = '../docs/img';
+const FRAMES = `${OUT}/frames`;
+
+async function settle(page: Page, ms = 1500) {
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.waitForTimeout(ms);
+}
+
+test('README screenshots and GIF frames', async ({ page }) => {
+  mkdirSync(FRAMES, { recursive: true });
+  let frame = 0;
+  const shot = async (name?: string) => {
+    if (name) await page.screenshot({ path: `${OUT}/${name}.png` });
+    await page.screenshot({ path: `${FRAMES}/${String(frame++).padStart(2, '0')}.png` });
+  };
+
+  await page.goto('/?lang=en');
+  await page.getByTestId('latlon').fill(FIELD.latlon);
+  await page.getByTestId('radius').fill(FIELD.radius);
+  await settle(page);
+  await shot();
+
+  await page.getByTestId('analyze').click();
+  await expect(page.locator('img.farmsat-overlay')).toBeVisible({ timeout: 180_000 });
+
+  // Fade the NDVI layer in over the true colour image.
+  await page.getByTestId('layer-trueColor').click();
+  await settle(page);
+  await shot('map-truecolor');
+  await page.getByTestId('layer-ndvi').click();
+  for (const o of ['0.25', '0.5', '0.75']) {
+    await page.getByTestId('opacity').fill(o);
+    await page.waitForTimeout(300);
+    await shot();
+  }
+  await page.getByTestId('opacity').fill('0.9');
+  await settle(page, 500);
+  await shot('map-ndvi');
+
+  await page.getByTestId('layer-savi').click();
+  await settle(page, 500);
+  await shot('map-savi');
+  await page.getByTestId('layer-ndvi').click();
+
+  await page.getByTestId('trend').click();
+  await expect(page.getByTestId('trend-chart')).toBeVisible({ timeout: 240_000 });
+  await page.getByTestId('trend-chart').scrollIntoViewIfNeeded();
+  await settle(page, 500);
+  await shot('map-trend');
+  await page.getByTestId('trend-chart').screenshot({ path: `${OUT}/trend-chart.png` });
+
+  await page.getByTestId('lang').click();
+  await page.locator('.panel').evaluate((el) => el.scrollTo(0, 0));
+  await settle(page, 500);
+  await shot('map-arabic');
+});

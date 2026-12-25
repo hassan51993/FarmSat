@@ -3,7 +3,7 @@ import type { HealthAlert, TrendPoint } from './types';
 
 type Labels = { median: string; band: string; low: string; date: string; table: string; classes: Record<'bare' | 'weak' | 'moderate' | 'healthy', string> };
 
-const W = 340, H = 190, L = 34, R = 10, T = 12, B = 26;
+const W = 340, H = 190, L = 34, R = 52, T = 14, B = 26;
 const Y = (v: number) => T + (1 - Math.max(0, Math.min(1, v))) * (H - T - B);
 // The health class edges from the report (bare < 0.15 < weak < 0.30 < moderate < 0.50 < healthy).
 const EDGES: { v: number; key: keyof Labels['classes'] }[] = [
@@ -38,8 +38,12 @@ export default function TrendChart({ points, alerts, labels }: { points: TrendPo
             <text x={L - 4} y={Y(e.v) + 3} className="axis" textAnchor="end">{e.v.toFixed(2)}</text>
           </g>
         ))}
-        <text x={W - R} y={Y(0.5) - 4} className="axis" textAnchor="end">{labels.classes.healthy}</text>
-        <text x={W - R} y={Y(0.15) + 11} className="axis" textAnchor="end">{labels.classes.bare}</text>
+        <text x={L} y={T - 4} className="axis">NDVI</text>
+        {/* Class names sit in the right margin, outside the plot, so they never cover the line. */}
+        <text x={W - R + 6} y={(Y(1) + Y(0.5)) / 2 + 3} className="axis">{labels.classes.healthy}</text>
+        <text x={W - R + 6} y={(Y(0.5) + Y(0.3)) / 2 + 3} className="axis">{labels.classes.moderate}</text>
+        <text x={W - R + 6} y={(Y(0.3) + Y(0.15)) / 2 + 3} className="axis">{labels.classes.weak}</text>
+        <text x={W - R + 6} y={(Y(0.15) + Y(0)) / 2 + 3} className="axis">{labels.classes.bare}</text>
         <line x1={L} x2={W - R} y1={Y(0)} y2={Y(0)} className="baseline" />
         {months.map((m) => (
           <text key={m.ms} x={X(m.ms)} y={H - 8} className="axis" textAnchor="middle">{m.label}</text>

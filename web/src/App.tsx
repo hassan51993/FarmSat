@@ -193,7 +193,7 @@ export default function App() {
             </div>
             <label>
               {t.opacity}
-              <input type="range" min={0} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
+              <input type="range" data-testid="opacity" min={0} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
             </label>
             {layer !== 'trueColor' && <Legend legend={r.legend} low={t.legendLow} high={t.legendHigh} />}
 

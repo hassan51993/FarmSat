@@ -1,0 +1,53 @@
+# By hand only: makes the README screenshots and GIF on real, public Sentinel-2 data and commits them.
+# Free standard runner. A push made with the workflow's own token does not start other workflows.
+name: screenshots
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: screenshots
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci && npm run build && npx playwright install --with-deps chromium
+        working-directory: web
+      - run: npm run screenshots
+        working-directory: web
+        env:
+          CI: 'true'
+      - name: Make the GIF
+        working-directory: docs/img
+        run: |
+          ffmpeg -y -loglevel error -framerate 1.2 -i frames/%02d.png \
+            -vf "fps=12,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160[p];[b][p]paletteuse=dither=bayer:bayer_scale=4" \
+            demo.gif
+          rm -rf frames
+          ls -la
+      - name: Commit the images
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/img
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          echo "Update README screenshots (real Sentinel-2 data, public area)" > /tmp/msg.txt
+          git commit --file=/tmp/msg.txt
+          git push
