@@ -1,5 +1,5 @@
 # By hand only: turns the demo narration (web/scripts/demo-narration-ar.json) into speech with edge-tts,
-# a free voice service that needs no account or key. Audio only, no video: the clips are a one-day
+# a free voice service that needs no account or key. Audio only, no video: the audio is a one-day
 # artifact, and also printed to the log as base64 between DEMO-VOICE-BEGIN and DEMO-VOICE-END.
 name: demo-voice
 
@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install --quiet edge-tts==7.*
-      - name: One clip per line of the narration
+      - name: The whole narration in one request, with sentence timings
         env:
           VOICE: ${{ inputs.voice }}
         run: |
@@ -32,17 +32,16 @@ jobs:
           python3 - <<'PY'
           import json, os, subprocess, time
           lines = json.load(open("web/scripts/demo-narration-ar.json"))
-          for i, x in enumerate(lines):
-              # The free service sometimes drops a request: wait and try again, gently.
-              for attempt in range(6):
-                  r = subprocess.run(["edge-tts", "--voice", os.environ["VOICE"], "--text", x["text"],
-                                      "--write-media", f"voice/{i:02d}.mp3"])
-                  if r.returncode == 0 and os.path.getsize(f"voice/{i:02d}.mp3") > 0:
-                      break
-                  time.sleep(5 * (attempt + 1))
-              else:
-                  raise SystemExit(f"line {i} failed")
-              time.sleep(2)
+          open("voice/all.txt", "w").write("\n".join(x["text"] for x in lines))
+          # The free service sometimes drops a request: wait and try again, gently.
+          for attempt in range(5):
+              r = subprocess.run(["edge-tts", "--voice", os.environ["VOICE"], "--file", "voice/all.txt",
+                                  "--write-media", "voice/all.mp3", "--write-subtitles", "voice/all.srt"])
+              if r.returncode == 0 and os.path.getsize("voice/all.mp3") > 0:
+                  break
+              time.sleep(10 * (attempt + 1))
+          else:
+              raise SystemExit("the voice service did not answer")
           PY
           ls -la voice
       - uses: actions/upload-artifact@v4
@@ -50,7 +49,7 @@ jobs:
           name: demo-voice
           path: voice/
           retention-days: 1
-      - name: Print the clips as text
+      - name: Print the audio as text
         run: |
           echo "DEMO-VOICE-BEGIN"
           tar czf - voice | base64 -w 2000
