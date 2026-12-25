@@ -67,4 +67,5 @@ header { position: relative; }
 .compare-grid img { width: 100%; aspect-ratio: 1; object-fit: contain; image-rendering: pixelated;
   background: #eef1ec; border-radius: 6px; border: 1px solid var(--line); }
 .compare-grid figcaption { font-size: 12px; margin-top: 4px; color: var(--muted); }
+.compare-grid figcaption span { white-space: nowrap; }
 .compare-grid figcaption b { color: inherit; }

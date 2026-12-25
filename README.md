@@ -53,6 +53,11 @@ agronomists and developers.
 | --- | --- | --- | --- |
 | ![NDVI layer](docs/img/map-ndvi.png) | ![NDMI moisture layer](docs/img/map-ndmi.png) | ![Trend chart](docs/img/map-trend.png) | ![Arabic interface](docs/img/map-arabic.png) |
 
+<img src="docs/img/compare.png" alt="Two dates side by side: bare in September, planted in December, and the change map" width="340">
+
+*Two dates on a public pivot: bare in September, planted by December. Blue is greener, red is less green; gray in a
+picture is cloud and is left out of the change.*
+
 ## Quick start
 
 **Docker** (the only requirement):

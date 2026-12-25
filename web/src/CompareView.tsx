@@ -27,7 +27,7 @@ export default function CompareView({ data, lang, labels }: { data: CompareRespo
             <img src={c.src} alt={c.alt} />
             <figcaption>
               <b>{c.title}</b>
-              {c.date && <span dir="ltr"> {c.date}</span>}
+              {c.date && <><br /><span dir="ltr">{c.date}</span></>}
             </figcaption>
           </figure>
         ))}
