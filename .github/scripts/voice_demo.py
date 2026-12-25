@@ -3,7 +3,7 @@
 Usage: python3 voice_demo.py silent.mp4 narration.json voice_dir out.mp4
 narration.json lists {"at": seconds, "text": ...}; voice_dir holds one clip per line, 00.mp3, 01.mp3, ...
 Each line starts at its "at" time. When a line is longer than the video until the next line, the last frame
-before the next line is held until the line ends.
+before the next line is held until the line ends, or the frame at "hold_at" seconds if the line gives one.
 """
 import json
 import os
@@ -31,8 +31,13 @@ for i, x in enumerate(lines):
     need = duration(clips[i]) + GAP
     hold = max(0.0, need - (b - a))
     holds += hold
-    vf.append(f"[0:v]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS,"
-              f"tpad=stop_mode=clone:stop_duration={hold:.3f}[v{i}]")
+    h = x.get("hold_at", b)  # where the picture is held, by default just before the next line
+    vf.append(f"[0:v]trim=start={a:.3f}:end={h:.3f},setpts=PTS-STARTPTS,"
+              f"tpad=stop_mode=clone:stop_duration={hold:.3f}[v{i}h]")
+    if h < b:
+        vf.append(f"[0:v]trim=start={h:.3f}:end={b:.3f},setpts=PTS-STARTPTS[v{i}t];[v{i}h][v{i}t]concat=n=2:v=1:a=0[v{i}]")
+    else:
+        vf[-1] = vf[-1].replace(f"[v{i}h]", f"[v{i}]")
     delays.append(t_out)
     t_out += (b - a) + hold
     print(f"{i:02d} at {a:6.1f}s out {delays[-1]:6.1f}s line {need - GAP:4.1f}s hold {hold:4.1f}s")
