@@ -1,5 +1,5 @@
 # Experimental: can Sentinel-1 radar be read from Microsoft Planetary Computer with no account or key?
-# Runs only by hand, on a free runner, in about a minute.
+# Runs only by hand, on a free runner, in a few minutes.
 name: s1-probe
 on: workflow_dispatch
 permissions:
@@ -7,7 +7,12 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/scripts/s1_probe.py
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Radar trend for the public sample pivot
+        run: dotnet run --project src/FarmSat.Cli -c Release -- radar --lat 30.4071 --lon 30.3908 --radius 280 --days 60 --out radar-out

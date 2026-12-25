@@ -316,14 +316,14 @@ public sealed class FieldAnalyzer(IImageSource source, RangeReaderFactory reader
         return keep.Distinct().ToList();
     }
 
-    private static IndexStats Stats(float[] values)
+    internal static IndexStats Stats(float[] values)
     {
         var v = values.Where(x => !float.IsNaN(x)).Select(x => (double)x).OrderBy(x => x).ToArray();
         double Q(double p) => v[(int)Math.Clamp(Math.Round(p * (v.Length - 1)), 0, v.Length - 1)];
         return new IndexStats(Math.Round(v.Average(), 3), Math.Round(Q(0.5), 3), Math.Round(v[0], 3), Math.Round(v[^1], 3), Math.Round(Q(0.1), 3), Math.Round(Q(0.9), 3));
     }
 
-    private static byte[] RenderIndex(OutputGrid grid, float[] index, Ramp? ramp = null)
+    internal static byte[] RenderIndex(OutputGrid grid, float[] index, Ramp? ramp = null)
     {
         ramp ??= ColorRamp.Vegetation;
         var rgba = new byte[grid.Width * grid.Height * 4];

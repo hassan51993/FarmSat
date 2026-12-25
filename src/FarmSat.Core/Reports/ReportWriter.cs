@@ -108,6 +108,40 @@ public static class ReportWriter
         attribution = AttributionFor(c.After),
     };
 
+    public static string AttributionFor(Radar.RadarTrend t) => t.Source == "demo"
+        ? "Demo data: made-up radar passes, not real satellite images"
+        : $"{Attribution} {t.To.Year}, via Microsoft Planetary Computer";
+
+    public static object ToJsonModel(Radar.RadarTrend t) => new
+    {
+        tool = "FarmSat",
+        experimental = Radar.RadarTrend.Experimental,
+        experimentalAr = Radar.RadarTrend.ExperimentalAr,
+        field = new { name = t.FieldName, areaHectares = Math.Round(t.AreaHectares, 2) },
+        from = t.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        to = t.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        source = t.Source,
+        orbitState = t.OrbitState,
+        relativeOrbit = t.RelativeOrbit,
+        passesFound = t.PassesFound,
+        points = t.Points,
+        imageBounds = new { west = t.ImageBounds.MinLon, south = t.ImageBounds.MinLat, east = t.ImageBounds.MaxLon, north = t.ImageBounds.MaxLat },
+        legend = Radar.RadarAnalyzer.Ramp.LegendStops.Select(s => new { value = s.Value, color = s.Hex }),
+        warnings = t.Warnings,
+        attribution = AttributionFor(t),
+    };
+
+    public static void WriteRadar(Radar.RadarTrend t, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var sb = new StringBuilder("date,scene_id,vv_db,vh_db,vh_minus_vv_db,valid_fraction\n");
+        foreach (var p in t.Points)
+            sb.AppendLine(string.Join(',', p.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), p.SceneId, F(p.VvDb), F(p.VhDb), F(p.VhMinusVvDb), F(p.ValidFraction)));
+        File.WriteAllText(Path.Combine(folder, "radar.csv"), sb.ToString());
+        File.WriteAllText(Path.Combine(folder, "radar.json"), JsonSerializer.Serialize(ToJsonModel(t), Json));
+        if (t.LatestVhPng is not null) File.WriteAllBytes(Path.Combine(folder, "radar-vh.png"), t.LatestVhPng);
+    }
+
     public static string FieldsCsv(MultiFieldResult m)
     {
         var sb = new System.Text.StringBuilder("rank,name,area_ha,status,image_date,cloud_over_field,ndvi_mean,ndvi_median,ndmi_mean,weak_share,bare_share,water_share,error\n");

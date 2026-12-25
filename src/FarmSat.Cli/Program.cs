@@ -20,6 +20,7 @@ static class Cli
       farmsat trend --geojson field.geojson [--days 180] [--fail-on-alert] [options]
       farmsat report --geojson field.geojson [--lang ar|en] [--trend-days 180] [options]
       farmsat compare --geojson field.geojson --before 2026-09-01 --after 2026-12-01 [options]
+      farmsat radar --geojson field.geojson [--days 90] [--source planetary|demo]   (experimental, Sentinel-1)
       farmsat fields --geojson farm.geojson [--lang ar|en] [options]     (a FeatureCollection, or a KML with several Placemarks)
 
     Options:
@@ -35,6 +36,8 @@ static class Cli
                   --fail-on-alert exits with code 5 when a warning or high alert fires (for cron jobs).
     report writes: report.pdf (Arabic by default, --lang en for English) with the map, the numbers,
                    the trend and the alerts, plus everything check writes. --trend-days 0 leaves the trend out.
+    radar writes: radar.csv and radar.json (VV and VH backscatter in dB per pass, one orbit) and radar-vh.png.
+                  Experimental: Sentinel-1 radar from Microsoft Planetary Computer, which sees through cloud.
     fields writes: fields.csv and fields.json (every field, the one that needs a look first), fields-report.pdf
                    (a ranked table, then one page per field) and a folder per field like check.
     compare writes: before/ and after/ (each like check), change.png (red = NDVI fell, blue = rose)
@@ -44,7 +47,7 @@ static class Cli
     public static async Task<int> RunAsync(string[] args)
     {
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help") { Console.WriteLine(Help); return 0; }
-        if (args[0] is not ("check" or "trend" or "report" or "compare" or "fields")) { Console.Error.WriteLine($"Unknown command '{args[0]}'.\n\n{Help}"); return 2; }
+        if (args[0] is not ("check" or "trend" or "report" or "compare" or "fields" or "radar")) { Console.Error.WriteLine($"Unknown command '{args[0]}'.\n\n{Help}"); return 2; }
 
         var opts = ParseOptions(args.Skip(1).ToArray());
         if (opts is null) return 2;
@@ -62,6 +65,7 @@ static class Cli
         string source = opts.GetValueOrDefault("source", "auto");
         if (args[0] == "trend") return await TrendAsync(field, source, opts);
         if (args[0] == "compare") return await CompareAsync(field, source, opts);
+        if (args[0] == "radar") return await RadarAsync(field, opts);
         var analysisOptions = new AnalysisOptions
         {
             Days = int.Parse(opts.GetValueOrDefault("days", "45"), CultureInfo.InvariantCulture),
@@ -108,6 +112,44 @@ static class Cli
         catch (NoImageFoundException e)
         {
             Console.Error.WriteLine(e.Message + " Try --days 90 or a higher --max-cloud.");
+            return 3;
+        }
+        catch (HttpRequestException e)
+        {
+            Console.Error.WriteLine($"Network problem: {e.Message}");
+            return 4;
+        }
+    }
+
+    private static async Task<int> RadarAsync(Field field, Dictionary<string, string> opts)
+    {
+        string source = opts.GetValueOrDefault("source", "planetary");
+        var options = new FarmSat.Core.Radar.RadarOptions
+        {
+            Days = int.Parse(opts.GetValueOrDefault("days", "90"), CultureInfo.InvariantCulture),
+            To = opts.TryGetValue("to", out var to) ? DateOnly.Parse(to, CultureInfo.InvariantCulture) : null,
+        };
+        string outDir = opts.GetValueOrDefault("out", "farmsat-output");
+        Console.WriteLine($"Field '{field.Name}', {field.AreaHectares():0.0} ha. Sentinel-1 radar ({source}) for the last {options.Days} days...");
+        Console.WriteLine(FarmSat.Core.Radar.RadarTrend.Experimental);
+        using var http = FarmSatServices.CreateHttpClient();
+        try
+        {
+            var t = await FarmSatServices.CreateRadarAnalyzer(source, http).TrendAsync(field, options);
+            ReportWriter.WriteRadar(t, outDir);
+            Console.WriteLine();
+            Console.WriteLine($"{t.Points.Count} passes of the {t.OrbitState} orbit {t.RelativeOrbit} ({t.PassesFound} passes found):");
+            Console.WriteLine($"{"Date",-10}  {"VV dB",6}  {"VH dB",6}  {"VH-VV",6}  Clear");
+            foreach (var p in t.Points)
+                Console.WriteLine($"{p.Date:yyyy-MM-dd}  {p.VvDb,6:0.0}  {p.VhDb,6:0.0}  {p.VhMinusVvDb,6:0.0}  {Pct.Of(p.ValidFraction)}");
+            foreach (var w in t.Warnings) Console.WriteLine($"Warning: {w}");
+            Console.WriteLine($"\nWrote {Path.GetFullPath(outDir)} (radar.csv, radar.json, radar-vh.png)");
+            Console.WriteLine(ReportWriter.AttributionFor(t) + ".");
+            return t.Points.Count == 0 ? 3 : 0;
+        }
+        catch (NoImageFoundException e)
+        {
+            Console.Error.WriteLine(e.Message);
             return 3;
         }
         catch (HttpRequestException e)

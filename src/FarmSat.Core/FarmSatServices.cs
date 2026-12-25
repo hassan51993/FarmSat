@@ -31,6 +31,14 @@ public static class FarmSatServices
         _ => throw new ArgumentException($"Unknown source '{sourceName}'. Use auto, earth-search, aws-bucket or demo."),
     };
 
+    /// <summary>Sentinel-1 radar: "demo" for made-up passes, anything else for Microsoft Planetary Computer (experimental).</summary>
+    public static Radar.RadarAnalyzer CreateRadarAnalyzer(string sourceName, HttpClient http)
+    {
+        var readers = new RangeReaderFactory(http);
+        Radar.IRadarSource source = sourceName == "demo" ? new Radar.DemoRadarSource(readers) : new Radar.PlanetaryComputerRadarSource(http);
+        return new Radar.RadarAnalyzer(source, readers);
+    }
+
     public static FieldAnalyzer CreateAnalyzer(string sourceName, HttpClient http)
     {
         var readers = new RangeReaderFactory(http);

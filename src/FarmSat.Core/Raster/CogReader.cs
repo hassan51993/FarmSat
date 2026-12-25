@@ -36,6 +36,11 @@ public sealed class CogReader
     public double PixelSizeX { get; }
     public double PixelSizeY { get; }
     public int? Epsg { get; }
+    /// <summary>
+    /// The ModelTiepoint tag as stored: (pixel, line, 0, x, y, z) per point. One point for a map-projected image;
+    /// many ground control points (GCPs) for an image in its own geometry, like a Sentinel-1 GRD.
+    /// </summary>
+    public IReadOnlyList<double> Tiepoints { get; }
     public string Source => _reader.Source;
 
     private int TilesAcross => (Width + TileWidth - 1) / TileWidth;
@@ -59,12 +64,13 @@ public sealed class CogReader
         _tileByteCounts = tags[TagTileByteCounts];
 
         if (BitsPerSample is not (8 or 16)) throw new NotSupportedException($"{BitsPerSample}-bit samples are not supported.");
-        if (Compression is not (1 or 8 or 32946)) throw new NotSupportedException($"TIFF compression {Compression} is not supported (only none and DEFLATE).");
+        if (Compression is not (1 or 8 or 32946 or 50000)) throw new NotSupportedException($"TIFF compression {Compression} is not supported (only none, DEFLATE and ZSTD).");
         if (Predictor is not (1 or 2)) throw new NotSupportedException($"TIFF predictor {Predictor} is not supported.");
         if (planar != 1 && SamplesPerPixel > 1) throw new NotSupportedException("Planar (separate band) layout is not supported.");
         if (sampleFormat != 1) throw new NotSupportedException("Only unsigned integer samples are supported.");
 
         Epsg = epsg;
+        Tiepoints = tie;
         PixelSizeX = scale[0];
         PixelSizeY = scale[1];
         OriginX = tie[3] - tie[0] * PixelSizeX;
@@ -201,6 +207,11 @@ public sealed class CogReader
         if (Compression == 1)
         {
             bytes = raw;
+        }
+        else if (Compression == 50000)
+        {
+            using var zstd = new ZstdSharp.Decompressor();
+            bytes = zstd.Unwrap(raw).ToArray();
         }
         else
         {

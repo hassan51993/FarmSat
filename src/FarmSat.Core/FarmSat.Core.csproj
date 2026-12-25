@@ -5,4 +5,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>FarmSat.Core</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
+  </ItemGroup>
 </Project>

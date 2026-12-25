@@ -9,8 +9,10 @@ namespace FarmSat.Core.Raster;
 /// </summary>
 public static class CogWriter
 {
+    /// <param name="zstd">Compress tiles with ZSTD (TIFF compression 50000) instead of DEFLATE, with no predictor.</param>
+    /// <param name="gcps">Ground control points (pixel, line, 0, lon, lat, 0 each) instead of a map grid, like Sentinel-1 GRD.</param>
     public static byte[] Write(ushort[] data, int width, int height, int samples, int bits, double originX, double originY,
-        double pixelSize, int epsg, int tileSize = 256)
+        double pixelSize, int epsg, int tileSize = 256, bool zstd = false, double[]? gcps = null)
     {
         if (data.Length != width * height * samples) throw new ArgumentException("Data length does not match size.");
         int tilesX = (width + tileSize - 1) / tileSize, tilesY = (height + tileSize - 1) / tileSize;
@@ -30,7 +32,7 @@ public static class CogWriter
             }
             // Predictor 2: store differences along each row.
             int rowLen = tileSize * samples;
-            for (int r = 0; r < tileSize; r++)
+            for (int r = 0; r < tileSize && !zstd; r++)
             for (int i = rowLen - 1; i >= samples; i--)
             {
                 int k = r * rowLen + i;
@@ -41,6 +43,12 @@ public static class CogWriter
             {
                 if (bps == 2) BinaryPrimitives.WriteUInt16LittleEndian(raw.AsSpan(i * 2), vals[i]);
                 else raw[i] = (byte)vals[i];
+            }
+            if (zstd)
+            {
+                using var c = new ZstdSharp.Compressor(3);
+                tiles.Add(c.Wrap(raw).ToArray());
+                continue;
             }
             using var ms = new MemoryStream();
             using (var z = new ZLibStream(ms, CompressionLevel.Fastest, leaveOpen: true)) z.Write(raw);
@@ -56,18 +64,18 @@ public static class CogWriter
         entries.Add((256, 4, 1, U32((uint)width)));
         entries.Add((257, 4, 1, U32((uint)height)));
         entries.Add((258, 3, (uint)samples, U16(Enumerable.Repeat((ushort)bits, samples).ToArray())));
-        entries.Add((259, 3, 1, U16(8)));
+        entries.Add((259, 3, 1, U16(zstd ? (ushort)50000 : (ushort)8)));
         entries.Add((262, 3, 1, U16(samples == 3 ? (ushort)2 : (ushort)1)));
         entries.Add((277, 3, 1, U16((ushort)samples)));
         entries.Add((284, 3, 1, U16(1)));
-        entries.Add((317, 3, 1, U16(2)));
+        entries.Add((317, 3, 1, U16(zstd ? (ushort)1 : (ushort)2)));
         entries.Add((322, 3, 1, U16((ushort)tileSize)));
         entries.Add((323, 3, 1, U16((ushort)tileSize)));
         entries.Add((324, 4, (uint)tiles.Count, new byte[tiles.Count * 4])); // patched below
         entries.Add((325, 4, (uint)tiles.Count, U32(tiles.Select(t => (uint)t.Length).ToArray())));
         entries.Add((339, 3, (uint)samples, U16(Enumerable.Repeat((ushort)1, samples).ToArray())));
-        entries.Add((33550, 12, 3, F64(pixelSize, pixelSize, 0)));
-        entries.Add((33922, 12, 6, F64(0, 0, 0, originX, originY, 0)));
+        if (gcps is null) entries.Add((33550, 12, 3, F64(pixelSize, pixelSize, 0)));
+        entries.Add(gcps is null ? ((ushort)33922, (ushort)12, 6u, F64(0, 0, 0, originX, originY, 0)) : ((ushort)33922, (ushort)12, (uint)gcps.Length, F64(gcps)));
         bool projected = epsg != 4326;
         entries.Add((34735, 3, 16, U16(1, 1, 0, 3,
             1024, 0, 1, (ushort)(projected ? 1 : 2),
