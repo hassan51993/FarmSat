@@ -40,7 +40,7 @@ test('phone pictures of the new features', async ({ page, context }) => {
   await replay(page);
   await page.goto('/#6/27.5/30.8');
 
-  await page.getByTestId('place-q').fill('وادي النطرون');
+  await page.getByTestId('place-q').fill('الخطاطبة');
   await page.getByTestId('place-go').click();
   await expect(page.getByTestId('place-list')).toBeVisible();
   await shot(page, '1-place-search', 'place-search');

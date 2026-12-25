@@ -40,7 +40,7 @@ jobs:
           body='{"lat":30.4071,"lon":30.3908,"radiusMeters":280,"days":90}'
           curl -sf -X POST -H 'content-type: application/json' -d "$body" http://127.0.0.1:5190/api/radar -o replay/api/radar.json
           curl -sf -X POST -H 'content-type: application/json' -d "$body" http://127.0.0.1:5190/api/weather -o replay/api/weather.json
-          curl -sf "http://127.0.0.1:5190/api/places?q=%D9%88%D8%A7%D8%AF%D9%8A%20%D8%A7%D9%84%D9%86%D8%B7%D8%B1%D9%88%D9%86&lang=ar" -o replay/api/places.json
+          curl -sf "http://127.0.0.1:5190/api/places?q=%D8%A7%D9%84%D8%AE%D8%B7%D8%A7%D8%B7%D8%A8%D8%A9&lang=ar" -o replay/api/places.json
           ls -la replay/api
           head -c 400 replay/api/places.json; echo
       - uses: actions/upload-artifact@v4

@@ -158,8 +158,8 @@ test('FarmSat full demo video', async ({ page, context }) => {
      </div>`, 5000);
 
   // ---- The simple view, for land owners, in Arabic ----
-  await caption(page, 'place', '1 · Find your village by name', 'دوّر على قريتك بالاسم');
-  await type(page, page.getByTestId('place-q'), 'وادي النطرون');
+  await caption(page, 'place', '1 · Find the nearest town by name', 'دوّر على أقرب بلد بالاسم');
+  await type(page, page.getByTestId('place-q'), 'الخطاطبة');
   await click(page, page.getByTestId('place-go'), 1200);
   await click(page, page.getByTestId('place-list').getByRole('button').first(), 2500);
 

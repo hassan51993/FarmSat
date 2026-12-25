@@ -36,4 +36,32 @@ public class PlaceTests
         var handler = new FakeHandler(_ => throw new InvalidOperationException("should not be called"));
         Assert.Empty(await new OpenMeteoPlaceSearch(new HttpClient(handler)).SearchAsync(" x ", "en"));
     }
+
+    [Fact]
+    public void Other_arabic_spellings_are_tried_after_the_name_as_typed()
+    {
+        Assert.Equal(["بنى سويف", "بني سويف"], OpenMeteoPlaceSearch.Spellings("بنى سويف").Take(2));
+        Assert.Contains("ابو كبير", OpenMeteoPlaceSearch.Spellings("أبو كبير"));
+        Assert.Contains("السادات", OpenMeteoPlaceSearch.Spellings("مدينة السادات"));
+        Assert.Equal(["Tanta"], OpenMeteoPlaceSearch.Spellings("Tanta"));
+    }
+
+    [Fact]
+    public async Task When_nothing_is_found_the_next_spelling_is_asked_and_the_first_hit_wins()
+    {
+        var handler = new FakeHandler(r => r.RequestUri!.Query.Contains(Uri.EscapeDataString("بني"))
+            ? FakeHandler.Text(Samples.Fixture("open-meteo-geocoding.json"))
+            : FakeHandler.Text("{\"generationtime_ms\":0.1}"));
+        var p = await new OpenMeteoPlaceSearch(new HttpClient(handler)).SearchAsync("بنى سويف", "ar");
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(2, p.Count);
+    }
+
+    [Fact]
+    public async Task A_name_found_as_typed_asks_only_once()
+    {
+        var handler = new FakeHandler(_ => FakeHandler.Text(Samples.Fixture("open-meteo-geocoding.json")));
+        await new OpenMeteoPlaceSearch(new HttpClient(handler)).SearchAsync("بنى سويف", "ar");
+        Assert.Single(handler.Requests);
+    }
 }
